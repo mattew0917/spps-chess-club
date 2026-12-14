@@ -49,6 +49,7 @@ import {
   Format,
 } from './views'
 import Analysis from './analysis'
+import AdminEmail from './admin-email'
 import { ProfileEditor, ProfileDetails } from './profile'
 import { FeedbackPage, FeedbackInbox } from './feedback'
 const Openings = lazy(() => import('./openings'))
@@ -322,6 +323,7 @@ export default function ClubApp() {
   const details = (t: Task) => go('assignment/' + t.id)
   const modalTask = modal === 'edit' ? target : null
   const asAdmin = !!self.admin
+  const adminPage = asAdmin && (area === 'inbox' || route === 'admin/email')
   const historyList = history.games
   const canLoad = history.more || player?.older
   const alertCount = active.filter((t) => t.start > seen).length
@@ -384,15 +386,11 @@ export default function ClubApp() {
             <button
               className="link subdued"
               onClick={() =>
-                go(area === 'assignment' ? 'assignments' : area === 'inbox' ? 'admin' : 'dashboard')
+                go(area === 'assignment' ? 'assignments' : adminPage ? 'admin' : 'dashboard')
               }
             >
               <ChevronLeft />
-              {area === 'assignment'
-                ? 'Assignments'
-                : area === 'inbox'
-                  ? 'Club administration'
-                  : 'Dashboard'}
+              {area === 'assignment' ? 'Assignments' : adminPage ? 'Club administration' : 'Dashboard'}
             </button>
           </div>
         )}
@@ -410,6 +408,8 @@ export default function ClubApp() {
           <FeedbackPage request={request} player={self} />
         ) : area === 'inbox' && asAdmin ? (
           <FeedbackInbox request={request} />
+        ) : route === 'admin/email' && asAdmin ? (
+          <AdminEmail />
         ) : area === 'admin' && asAdmin ? (
           <Management club={club} busy={busy} send={save} refresh={() => saveRead()} />
         ) : area === 'dashboard' ? (

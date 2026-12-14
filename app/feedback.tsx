@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Check, ChevronDown, Inbox, RefreshCw, Send } from 'lucide-react'
-import { topics, type Inbox as Messages, type Player, type Receipt } from '../lib/club'
+import { topics, type Inbox as Messages, type EmailTest, type Player, type Receipt } from '../lib/club'
 import { dateTime } from './views'
 
 type Call = <T>(body?: Record<string, unknown>, path?: string) => Promise<T>
@@ -107,6 +107,21 @@ export function FeedbackInbox({ request }: { request: Call }) {
   const [busy, wait] = useState(false)
   const [error, warn] = useState('')
   const [pending, send] = useState(0)
+  const [test, receipt] = useState<EmailTest>()
+  const [testing, testingNow] = useState(false)
+  async function testDelivery() {
+    if (testing) return
+    testingNow(true)
+    receipt(undefined)
+    warn('')
+    try {
+      receipt(await request<EmailTest>({ action: 'test-email' }))
+    } catch (e) {
+      warn((e as Error).message)
+    } finally {
+      testingNow(false)
+    }
+  }
   async function load(older = false) {
     wait(true)
     warn('')
@@ -150,11 +165,48 @@ export function FeedbackInbox({ request }: { request: Call }) {
     <div className="feedbackPage inbox">
       <div className="pageHeading">
         <h1>Feedback inbox</h1>
-        <button className="outline" onClick={() => load()} disabled={busy || !!pending}>
+        <button className="outline" onClick={() => load()} disabled={busy || !!pending || testing}>
           <RefreshCw />
           Refresh
         </button>
       </div>
+      {box?.configured && (
+        <div className="panel mailStatus">
+          <div className="row">
+            <div>
+              <h2>Feedback email</h2>
+              <p className="muted">
+                To {box.recipient}
+                {box.testSender ? ' · Resend test sender' : ''}
+              </p>
+            </div>
+            <button className="outline" disabled={testing || busy || !!pending} onClick={testDelivery}>
+              <Send />
+              {testing ? 'Sending…' : 'Send test email'}
+            </button>
+          </div>
+          {test && (
+            <div role="status">
+              <b>Resend accepted the test for {test.recipient}</b>
+              <p>{test.subject}</p>
+              <small>
+                Resend email ID <code>{test.providerId}</code>
+              </small>
+            </div>
+          )}
+          <p>
+            Acceptance confirms submission. Check{' '}
+            <a className="link" target="_blank" rel="noreferrer" href="https://resend.com/emails">
+              Resend emails
+            </a>{' '}
+            for delivery. If it’s missing, check the{' '}
+            <a className="link" target="_blank" rel="noreferrer" href="https://resend.com/logs">
+              request logs
+            </a>{' '}
+            in the team that created your key.
+          </p>
+        </div>
+      )}
       {box && !box.configured && (
         <p className="setupWarning">
           Email is off. Add RESEND_API_KEY and ADMIN_EMAIL in Cloudflare, then refresh this page to send
@@ -170,7 +222,9 @@ export function FeedbackInbox({ request }: { request: Call }) {
         {box?.entries.map((f) => (
           <article key={f.id}>
             <div className="row">
-              <h2>{f.category}</h2>
+              <h2>
+                {f.category} #{f.id}
+              </h2>
               <small className="push muted">{dateTime(f.created)}</small>
             </div>
             <a className="link" href={'#profile/' + f.author}>
@@ -180,10 +234,20 @@ export function FeedbackInbox({ request }: { request: Call }) {
             <p>{f.message}</p>
             {f.sent ? (
               <small className="muted" role="status">
-                Email accepted · {dateTime(f.sent)}
+                Email accepted by Resend · {dateTime(f.sent)}
+                {f.recipient_hint && <> · {f.recipient_hint}</>}
+                {f.provider_id && (
+                  <span className="providerId">
+                    Resend email ID <code>{f.provider_id}</code>
+                  </span>
+                )}
               </small>
             ) : box.configured ? (
-              <button className="link" onClick={() => retry(f.id)} disabled={!!pending || busy}>
+              <button
+                className="link"
+                onClick={() => retry(f.id)}
+                disabled={!!pending || busy || testing}
+              >
                 <Send />
                 {pending === f.id ? 'Sending…' : 'Send pending email'}
               </button>

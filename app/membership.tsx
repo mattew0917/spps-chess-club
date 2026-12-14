@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, type ReactNode, type FormEvent } from 'rea
 import { getAuth, signOut } from 'firebase/auth'
 import {
   KeyRound,
+  Mail,
   BookOpen,
   Inbox,
   Copy,
@@ -248,6 +249,10 @@ export function Management({
       <div className="pageHeading">
         <h1>Club administration</h1>
         <div className="actions">
+          <a className="outline" href="#admin/email">
+            <Mail />
+            Change sign-in email
+          </a>
           <a className="outline" href="#inbox">
             <Inbox />
             Feedback inbox

@@ -77,6 +77,10 @@ Open the avatar menu, then **My profile → Edit profile**. The optional display
 
 Choose **Openings** to browse 24 guides. Search for an opening, variation, ECO code or sequence such as **1. e4 c5**. Select a move to replay it, use the arrow keys with the board focused, or flip the board. For a variation, the notes describe the parent opening. Members can select **Analyze position** to continue from the displayed move with Stockfish.
 
+### Admin sign-in email
+
+Sign in with the current admin account. Open **Admin → Change sign-in email**, enter the new email twice, and confirm your current password. Open the verification link in the new mailbox, sign out, and sign back in with the same password. This updates the email on the existing Firebase account. Leave **ADMIN_UID** and **ADMIN_EMAIL** unchanged. The first controls admin access and the second is the separate feedback destination.
+
 ### Feedback by email
 
 The Worker creates the new D1 tables automatically. Members can open **Feedback** from the avatar menu or page footer. The admin can read messages under **Admin → Feedback inbox** even when email is unavailable. The inbox stores the category, message, author number, Chess.com handle if linked, and timestamps. Each member can send one message per minute and up to five in any 24 hours.
@@ -85,6 +89,8 @@ The Worker creates the new D1 tables automatically. Members can open **Feedback*
 2. In **Cloudflare → Workers & Pages → spps-chess-club → Settings → Variables and Secrets**, add **RESEND_API_KEY** and **ADMIN_EMAIL** as runtime secrets. Select **Deploy**. For regular production sending, verify a sender domain in Resend and add **FEEDBACK_FROM** as a plain sender address on that domain, such as club@example.org. The Worker uses onboarding@resend.dev when this setting is absent.
 3. Only the server chooses the recipient. Resend receives the message, category, member number and linked handle for email delivery. Never put a key or mail settings in client code or GitHub.
 4. Open **Admin → Feedback inbox** to see delivery status. If a message is pending after configuring email, select **Send pending email**. An accepted message has been handed to Resend. Check Resend's email log for final delivery or bounces.
+
+To diagnose missing mail, open **Admin → Feedback inbox** and check the masked address. **Send test email** sends one generic message to the configured feedback destination. Each successful test displays a unique subject and Resend email ID. The inbox also records the ID for newly accepted feedback. Older messages only have the acceptance time. Check the [Resend emails dashboard](https://resend.com/emails) and [request logs](https://resend.com/logs) in the team that issued the Worker’s key. Match the subject and time with a successful POST to /emails. In Gmail, search for **in:anywhere subject:"SPPS Chess Club"** to include spam and trash.
 
 ### Bring over assignments
 

@@ -80,8 +80,17 @@ export type Feedback = {
   message: string
   created: number
   sent: number | null
+  provider_id?: string | null
+  recipient_hint?: string | null
 }
-export type Inbox = { entries: Feedback[]; more: boolean; configured: boolean }
+export type Inbox = {
+  entries: Feedback[]
+  more: boolean
+  configured: boolean
+  recipient?: string
+  testSender?: boolean
+}
+export type EmailTest = { providerId: string; subject: string; recipient: string }
 export type Receipt = { emailed: boolean }
 
 export type RosterRecord = {

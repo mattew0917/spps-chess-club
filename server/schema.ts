@@ -67,6 +67,17 @@ CREATE TABLE IF NOT EXISTS feedback (
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS feedback_author_date ON feedback(author, created DESC);
 --> statement-breakpoint
+CREATE TABLE IF NOT EXISTS feedback_receipts (
+ feedback_id INTEGER PRIMARY KEY REFERENCES feedback(id) ON DELETE CASCADE,
+ provider_id TEXT NOT NULL,
+ recipient_hint TEXT NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS mail_test (
+ id INTEGER PRIMARY KEY CHECK (id=1),
+ requested INTEGER NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS invites (
  id INTEGER PRIMARY KEY CHECK (id=1),
  digest TEXT NOT NULL,

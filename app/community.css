@@ -443,3 +443,57 @@ footer .link {
     gap: 5px;
   }
 }
+
+/* Administrator email settings */
+.emailChange .feedbackForm input {
+  margin-top: 6px;
+}
+.emailChange b,
+.mailStatus,
+.providerId {
+  overflow-wrap: anywhere;
+}
+.emailChange .feedbackForm > p:first-child {
+  margin-top: 0;
+}
+.emailChange .formActions .primary {
+  width: auto;
+}
+.mailStatus {
+  margin-bottom: 20px;
+  padding: var(--pad);
+  font-size: 0.9375rem;
+}
+.mailStatus h2 {
+  font-size: 1.125rem;
+}
+.mailStatus .row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.mailStatus p {
+  margin-top: 4px;
+}
+.mailStatus > p {
+  margin-top: 14px;
+  color: var(--muted);
+}
+.mailStatus .link {
+  display: inline;
+  font-size: inherit;
+  text-decoration: underline;
+}
+.mailStatus [role='status'] {
+  margin-top: 16px;
+  padding: 14px;
+  background: var(--sky);
+  border-radius: 9px;
+}
+.mailStatus code,
+.providerId code {
+  user-select: all;
+}
+.providerId {
+  display: block;
+  margin-top: 6px;
+}

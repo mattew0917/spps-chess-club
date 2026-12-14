@@ -1,6 +1,6 @@
 import { avatars, modes, type Mode, type Player, type Game, type Task } from '../lib/club.ts'
 import { openings } from '../lib/openings.ts'
-import { sendFeedback, feedbackInbox, retryEmail, type MailConfig } from './feedback.ts'
+import { testEmail, sendFeedback, feedbackInbox, retryEmail, type MailConfig } from './feedback.ts'
 import { ClubError, readPublic, summary, parseGames, monthOf } from '../lib/chesscom.ts'
 
 type Stored = Omit<Player, 'wins' | 'older'> & {
@@ -313,6 +313,10 @@ export async function clubApi(
     }
     let code: string | undefined
     if (post) {
+      if (b.action === 'test-email') {
+        if (!isAdmin) return reply({ error: 'Only the club administrator can test email.' }, 403)
+        return reply(await testEmail(db, mail))
+      }
       if (b.action === 'feedback') {
         const result = await sendFeedback(db, mail, p, b.category, b.message)
         return result

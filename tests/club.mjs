@@ -120,7 +120,7 @@ assert.equal(edited.favorite, 'scotch')
 assert.equal(edited.avatar, 'rook')
 assert.equal(edit.players.find((p) => p.id === owner.self).nickname, null)
 identity = 'visitor'
-for (const action of ['profile', 'retry-feedback', 'feedback']) await call({ action }, 403)
+for (const action of ['profile', 'retry-feedback', 'feedback', 'test-email']) await call({ action }, 403)
 await call(null, 403, '?inbox=1')
 const publicRow = (await call()).players.find((p) => p.id === member.self)
 for (const key of ['nickname', 'bio', 'avatar', 'favorite']) assert.ok(!(key in publicRow))
@@ -144,12 +144,14 @@ await call({ ...note, category: 'bad' }, 400)
 await call({ ...note, message: 'a'.repeat(2001) }, 400)
 await call(null, 403, '?inbox=1')
 await call({ action: 'retry-feedback', id: 1 }, 403)
+await call({ action: 'test-email' }, 403)
 assert.equal((await call(note)).emailed, false)
 await call(note, 429)
 assert.ok(!JSON.stringify(await call()).includes(note.message))
 identity = 'admin'
 let box = await call(null, 200, '?inbox=1')
 assert.equal(box.configured, false)
+await call({ action: 'test-email' }, 400)
 assert.equal(box.entries.length, 1)
 assert.equal(box.entries[0].author, member.self)
 assert.equal(box.entries[0].handle, 'two')
@@ -185,6 +187,43 @@ for (let i = 0; i < 4; i++) {
 now += 60001
 await call(note, 429)
 assert.equal(sent.length, 6)
+identity = 'admin'
+const received = await call(null, 200, '?inbox=1')
+assert.equal(received.entries[0].provider_id, 'testmail')
+assert.equal(received.recipient, 'a•••n@example.org')
+assert.ok(!JSON.stringify(received).includes(mail.ADMIN_EMAIL))
+assert.ok(!JSON.stringify(received).includes(mail.RESEND_API_KEY))
+const testMail = await call({
+  action: 'test-email',
+  to: 'attacker@example.com',
+  subject: 'Ignored',
+  message: 'Ignored',
+})
+assert.equal(testMail.providerId, 'testmail')
+assert.equal(testMail.subject, sent[6].data.subject)
+assert.match(testMail.subject, /^SPPS Chess Club · Email test [a-f0-9]{8}$/)
+assert.deepEqual(sent[6].data.to, [mail.ADMIN_EMAIL])
+assert.ok(!sent[6].data.text.includes('Ignored'))
+assert.ok(!sent[6].data.text.includes(note.message))
+await call({ action: 'test-email' }, 400)
+assert.equal(sent.length, 7)
+now += 60001
+globalThis.fetch = async () =>
+  Response.json(
+    {
+      name: 'validation_error',
+      message: 'You can only send testing emails to your own email address admin@example.org',
+    },
+    { status: 403 },
+  )
+const failedTest = await call({ action: 'test-email' }, 400)
+assert.match(failedTest.error, /default sender/)
+assert.ok(!failedTest.error.includes(mail.ADMIN_EMAIL))
+assert.equal((await call(null, 200, '?inbox=1')).entries.length, received.entries.length)
+console.log(
+  'PASS admin-only email test, private receipt, rate limit, sanitized errors and fixed recipient',
+)
+identity = 'member'
 now = baseline
 mail = {}
 globalThis.fetch = fakeFetch
