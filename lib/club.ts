@@ -51,6 +51,13 @@ export type Club = {
 }
 export const label = (mode: Filter) =>
   mode === 'all' ? 'All formats' : mode.charAt(0).toUpperCase() + mode.slice(1)
+export function validNickname(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 28 &&
+    !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value)
+  )
+}
 export const display = (p: Player) =>
   p.name || p.nickname || p.handle || (p.admin ? 'Club admin' : 'Member ' + p.id)
 export function score(p: Player, filter: Filter = 'all') {
@@ -95,6 +102,7 @@ export type Receipt = { emailed: boolean }
 
 export type RosterRecord = {
   id: number
+  nickname: string | null
   handle: string | null
   requested: number
   membership: 'active' | 'suspended'

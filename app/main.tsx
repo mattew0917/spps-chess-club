@@ -9,12 +9,15 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
+  browserLocalPersistence,
   browserSessionPersistence,
+  updateProfile,
   setPersistence,
   type User,
 } from 'firebase/auth'
 import { MailCheck, KeyRound, Users, ChessKnight, Check } from 'lucide-react'
 import ClubApp from './club-app'
+import { validNickname } from '../lib/club'
 import './pieces.css'
 import './globals.css'
 import './membership.css'
@@ -51,6 +54,7 @@ function Main() {
   const [mode, select] = useState<Mode>('login'),
     [busy, work] = useState(false)
   const [email, setEmail] = useState('')
+  const [remember, setRemember] = useState(false)
   useEffect(() => {
     let unsubscribe: (() => void) | undefined
     async function start() {
@@ -63,12 +67,14 @@ function Main() {
           authDomain: string
         }
         const auth = getAuth(initializeApp(config))
-        await setPersistence(auth, browserSessionPersistence)
+        // Let Firebase restore the persistence chosen at sign-in before rendering the club.
         unsubscribe = onAuthStateChanged(auth, (u) => {
           current(u)
           verify(!!u?.emailVerified)
           setReady(true)
           if (!u) {
+            setRemember(false)
+            setEmail('')
             say('')
             warn('')
             select('login')
@@ -86,6 +92,7 @@ function Main() {
   }, [])
   function change(m: Mode) {
     select(m)
+    setRemember(false)
     warn('')
     say('')
   }
@@ -114,7 +121,13 @@ function Main() {
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const password = String(new FormData(event.currentTarget).get('password') || '')
+    const data = new FormData(event.currentTarget)
+    const password = String(data.get('password') || '')
+    const nickname = mode === 'register' ? String(data.get('nickname') || '').trim() : ''
+    if (!validNickname(nickname)) {
+      warn('Choose a name of up to 28 characters without control characters.')
+      return
+    }
     perform(async () => {
       const auth = getAuth()
       if (mode === 'forgot') {
@@ -122,10 +135,20 @@ function Main() {
         say('If this email has an account, check your inbox for a password reset link.')
         return
       }
+      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence)
       const { user: u } =
         mode === 'register'
           ? await createUserWithEmailAndPassword(auth, email.trim(), password)
           : await signInWithEmailAndPassword(auth, email.trim(), password)
+      if (nickname) {
+        try {
+          await updateProfile(u, { displayName: nickname })
+        } catch {
+          warn(
+            'Your account was created, but your name couldn’t be saved. Add it in My profile after joining.',
+          )
+        }
+      }
       if (!u.emailVerified) {
         await sendEmailVerification(u)
         say('We sent you a verification link. Check your inbox and spam folder.')
@@ -205,11 +228,25 @@ function Main() {
                 {mode === 'login'
                   ? 'Welcome back to the club.'
                   : mode === 'register'
-                    ? 'Start as a guest to view standings and profiles. Enter an invite code after verification to join as a member.'
+                    ? 'Verify your email to start as a guest. Use an invite code to join the club.'
                     : 'Enter your email to get a password reset link.'}
               </p>
               <form onSubmit={submit}>
-                <label>
+                {mode === 'register' && (
+                  <label>
+                    Name or nickname <span className="muted">(optional)</span>
+                    <input
+                      name="nickname"
+                      type="text"
+                      placeholder="How you’d like to be known"
+                      autoComplete="nickname"
+                      maxLength={28}
+                      aria-describedby="name-hint"
+                    />
+                    <small id="name-hint">Only members will see this name once you join.</small>
+                  </label>
+                )}
+                <label key="email">
                   Email address
                   <input
                     type="email"
@@ -233,10 +270,32 @@ function Main() {
                     />
                   </label>
                 )}
-                {mode === 'login' && (
-                  <button type="button" className="link forgot" onClick={() => change('forgot')}>
-                    Forgot password?
-                  </button>
+                {mode !== 'forgot' && (
+                  <div className="loginOptions">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        name="remember"
+                        autoComplete="off"
+                        checked={remember}
+                        onChange={(e) => setRemember(e.target.checked)}
+                        disabled={busy}
+                        aria-describedby={remember ? 'remember-hint' : undefined}
+                      />
+                      Remember me
+                    </label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        className="link"
+                        disabled={busy}
+                        onClick={() => change('forgot')}
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                    {remember && <small id="remember-hint">Use this only on a personal device.</small>}
+                  </div>
                 )}
                 <button disabled={busy || !!setup} className="primary wide">
                   {busy

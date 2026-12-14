@@ -85,9 +85,43 @@
 .joinPanel .wide {
   min-height: 47px;
 }
-.loginPanel .forgot {
+.loginPanel .loginOptions {
   display: flex;
-  margin: -11px 0 16px auto;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin: -6px 0 16px;
+}
+.loginOptions .check {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  margin: 0;
+  font-weight: 500;
+  font-size: 0.90625rem;
+  color: var(--ink);
+}
+.loginOptions .check input {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+}
+.loginPanel form small {
+  display: block;
+  width: 100%;
+  color: var(--muted);
+  font-size: 0.84375rem;
+  font-weight: 400;
+}
+#name-hint {
+  margin-top: 5px;
+}
+@media (max-width: 400px) {
+  .loginOptions .check,
+  .loginOptions .link {
+    font-size: 0.84375rem;
+  }
 }
 .accountSwitch {
   text-align: center;

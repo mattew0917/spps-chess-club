@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
+import { validNickname } from '../lib/club.ts'
 import { clubApi, reply } from './club.ts'
 import type { MailConfig } from './feedback.ts'
 import { initialize } from './schema.ts'
@@ -32,7 +33,10 @@ export async function verifyUser(token: string, project: string, key: JWTVerifyG
     (payload.firebase as { sign_in_provider?: string })?.sign_in_provider !== 'password'
   )
     throw Error('Verification required')
-  return payload.sub
+  return {
+    uid: payload.sub,
+    signupName: validNickname(payload.name) ? payload.name.trim() || null : null,
+  }
 }
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -50,7 +54,7 @@ export default {
     if (!['POST', 'GET'].includes(request.method)) return reply({ error: 'Method not allowed.' }, 405)
     const token = request.headers.get('Authorization')?.match(/^Bearer ([^ ]+)$/)?.[1]
     if (!token) return reply({ error: 'Please sign in.' }, 401)
-    let identity: string
+    let identity: Awaited<ReturnType<typeof verifyUser>>
     try {
       identity = await verifyUser(token, project)
     } catch {
@@ -58,7 +62,14 @@ export default {
     }
     try {
       await initialize(env.DB)
-      return await clubApi(request, env.DB, identity, env.ADMIN_UID?.trim() || '', env)
+      return await clubApi(
+        request,
+        env.DB,
+        identity.uid,
+        env.ADMIN_UID?.trim() || '',
+        env,
+        identity.signupName,
+      )
     } catch {
       return reply({ error: 'Check the database connection and try again.' }, 503)
     }

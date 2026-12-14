@@ -1,4 +1,12 @@
-import { avatars, modes, type Mode, type Player, type Game, type Task } from '../lib/club.ts'
+import {
+  avatars,
+  modes,
+  validNickname,
+  type Mode,
+  type Player,
+  type Game,
+  type Task,
+} from '../lib/club.ts'
 import { openings } from '../lib/openings.ts'
 import { testEmail, sendFeedback, feedbackInbox, retryEmail, type MailConfig } from './feedback.ts'
 import { ClubError, readPublic, summary, parseGames, monthOf } from '../lib/chesscom.ts'
@@ -64,7 +72,7 @@ async function snapshot(db: D1Database, self: number, isAdmin: boolean) {
     ? (
         await db
           .prepare(
-            "SELECT id,handle,requested,membership FROM players WHERE admin=0 AND membership IN ('active','suspended') ORDER BY requested DESC",
+            "SELECT id,handle,nickname,requested,membership FROM players WHERE admin=0 AND membership IN ('active','suspended') ORDER BY requested DESC",
           )
           .all()
       ).results
@@ -209,6 +217,7 @@ export async function clubApi(
   identity: string,
   adminUid: string,
   mail: MailConfig = {},
+  signupName: string | null = null,
 ) {
   try {
     const post = request.method === 'POST'
@@ -237,9 +246,9 @@ export async function clubApi(
         db.prepare('UPDATE players SET admin=0 WHERE admin=1 AND identity<>?').bind(identity),
         db
           .prepare(
-            "INSERT INTO players(identity,admin,membership) VALUES(?,1,'active') ON CONFLICT(identity) DO UPDATE SET admin=1,membership='active'",
+            "INSERT INTO players(identity,admin,membership,nickname) VALUES(?,1,'active',?) ON CONFLICT(identity) DO UPDATE SET admin=1,membership='active',nickname=CASE WHEN players.membership='guest' THEN excluded.nickname ELSE players.nickname END",
           )
-          .bind(identity),
+          .bind(identity, signupName),
       ])
       current = await lookup()
     }
@@ -284,12 +293,13 @@ export async function clubApi(
       if (!attempt || attempt.attempts > 8)
         return reply({ error: 'Please wait ten minutes before trying another code.' }, 429)
       const digest = await codeHash(code)
+      // Seed the club profile only on joining. Later edits, including clearing it, take precedence.
       const success = await db
         .prepare(
-          `UPDATE players SET membership='active',requested=?,attempts=0,attempt_at=NULL
+          `UPDATE players SET membership='active',requested=?,nickname=?,attempts=0,attempt_at=NULL
         WHERE identity=? AND membership='guest' AND EXISTS (SELECT 1 FROM invites WHERE digest=? AND expires>?) RETURNING id`,
         )
-        .bind(now, identity, digest, now)
+        .bind(now, signupName, identity, digest, now)
         .first()
       ensure(success, 'This invitation code is invalid or expired. Ask the admin for the latest one.')
       current = await lookup()
@@ -330,12 +340,7 @@ export async function clubApi(
       if (b.action === 'profile') {
         ensure(b.owner === undefined || b.owner === p.id, 'You can only edit your own profile.')
         const { nickname, bio, avatar, favorite } = b
-        ensure(
-          typeof nickname === 'string' &&
-            nickname.length <= 28 &&
-            !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(nickname),
-          'Choose a display name of up to 28 characters.',
-        )
+        ensure(validNickname(nickname), 'Choose a display name of up to 28 characters.')
         ensure(typeof bio === 'string' && bio.length <= 180, 'Keep your bio to 180 characters or fewer.')
         ensure(avatars.includes(avatar), 'Choose an avatar.')
         ensure(

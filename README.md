@@ -18,6 +18,10 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 
 Everyone creates an account and verifies their email. Guests can enter an invitation code at any time to become members. Visitors who have not signed in see the account screen only. The server checks roles on every club request. A Firebase user ID set by the site owner determines who can administer the club. Signing up first grants no extra privileges.
 
+On a personal device, select **Remember me** during sign-in or registration to stay signed in across visits. Leave it unchecked for a tab-only session on a shared computer. Select **Sign out** in the account menu when finished. Firebase manages the session.
+
+An optional **Name or nickname** on the registration form sets the Firebase display name. When the account joins the club, the name becomes its initial club nickname. Members can edit or clear it in **My profile**. Guests only see the existing public Chess.com details.
+
 ## Launch the site
 
 You can do the setup in your browser. Keep passwords, private keys, exported assignments, live data and invite codes out of this repository. The three settings below belong in the Cloudflare dashboard.
