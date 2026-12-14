@@ -214,10 +214,6 @@ export function GuestPortal({
 type Change =
   | { action: 'import'; schema: string; assignments: unknown[] }
   | { action: 'invite' | 'revoke-invite' | 'membership'; id?: number; decision?: string }
-function rosterName(row: RosterRecord) {
-  const account = row.handle ? '@' + row.handle : 'Member ' + row.id
-  return row.nickname ? row.nickname + ' (' + account + ')' : account
-}
 export function Management({
   club,
   busy,
@@ -239,7 +235,7 @@ export function Management({
   const expires = club.inviteExpires && club.inviteExpires > Date.now() ? club.inviteExpires : 0
   function memberAction(row: RosterRecord) {
     const paused = row.membership === 'suspended'
-    const whom = rosterName(row)
+    const whom = row.handle || 'member ' + row.id
     confirm({
       label: paused ? 'Restore access' : 'Pause access',
       text: paused
@@ -283,7 +279,7 @@ export function Management({
           {club.management?.map((row) => (
             <div className="rosterRow" key={row.id}>
               <div>
-                <b>{rosterName(row)}</b>
+                <b>{row.handle || 'Member ' + row.id}</b>
                 <small>
                   {row.membership === 'suspended'
                     ? 'Paused'

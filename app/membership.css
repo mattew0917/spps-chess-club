@@ -114,9 +114,6 @@
   font-size: 0.84375rem;
   font-weight: 400;
 }
-#name-hint {
-  margin-top: 5px;
-}
 @media (max-width: 400px) {
   .loginOptions .check,
   .loginOptions .link {

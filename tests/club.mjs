@@ -24,7 +24,6 @@ function query(sql, params = []) {
 const db = { prepare: query, batch: (arr) => arr.map((q) => q.all()) }
 let mail = {}
 let identity = 'admin'
-let signupName = null
 const base = 'https://example.org'
 let now = Date.UTC(2026, 11, 12, 12, 0, 0)
 let fixture = {}
@@ -55,7 +54,7 @@ async function call(body, code = 200, suffix = '') {
         }
       : {},
   )
-  const res = await clubApi(request, db, identity, 'admin', mail, signupName)
+  const res = await clubApi(request, db, identity, 'admin', mail)
   const data = await res.json()
   assert.equal(res.status, code, data.error)
   return data
@@ -81,7 +80,6 @@ assert.ok(!JSON.stringify(query('SELECT * FROM invites').all()).includes(valid))
 assert.equal((await call(assignments)).sample, false)
 await call({ action: 'connect', handle: 'one' })
 identity = 'member'
-signupName = '민준 Kim'
 const guest = await call()
 assert.equal(guest.guest, true)
 assert.equal(guest.tasks.length, 0)
@@ -91,13 +89,6 @@ for (const action of ['invite', 'sync', 'connect', 'older', 'create', 'membershi
 await call({ action: 'join', code: stale }, 400)
 const member = await call({ action: 'join', code: valid.toLowerCase(), admin: true })
 assert.equal(member.management, undefined)
-assert.equal(member.players.find((p) => p.id === member.self).nickname, '민준 Kim')
-assert.equal((await call()).players.find((p) => p.id === member.self).nickname, '민준 Kim')
-identity = 'admin'
-assert.equal((await call()).management.find((p) => p.id === member.self).nickname, '민준 Kim')
-identity = 'first-visitor'
-assert.ok(!JSON.stringify(await call()).includes('민준 Kim'))
-identity = 'member'
 await call({ action: 'invite' }, 403)
 assert.equal(member.players.find((p) => p.id === member.self).admin, 0)
 await call(assignments, 403)
@@ -122,7 +113,6 @@ await call({ ...profile, favorite: 'invalid' }, 400)
 const edit = await call({ ...profile, handle: 'other', admin: true, wins: 40 })
 const edited = edit.players.find((p) => p.id === member.self)
 assert.equal(edited.nickname, 'Endgame fan')
-assert.equal((await call()).players.find((p) => p.id === member.self).nickname, 'Endgame fan')
 assert.equal(edited.handle, 'two')
 assert.equal(edited.admin, 0)
 assert.deepEqual(edited.wins, {})
@@ -139,8 +129,6 @@ assert.equal((await call()).players.find((p) => p.id === member.self).bio, profi
 identity = 'member'
 const reset = await call({ ...profile, nickname: ' ', bio: '', avatar: 'initials', favorite: '' })
 assert.equal(reset.players.find((p) => p.id === member.self).nickname, null)
-assert.equal((await call()).players.find((p) => p.id === member.self).nickname, null)
-signupName = null
 console.log(
   'PASS profile edits, field validation, clearing, guest privacy, membership and score protection',
 )
@@ -325,11 +313,10 @@ assert.equal(bad.status, 401)
 const config = await (await handler.fetch(new Request(base + '/api/config'), cfg)).json()
 assert.equal(config.ADMIN_UID, undefined)
 const { privateKey, publicKey } = await generateKeyPair('RS256')
-async function signed(verified = true, name) {
+async function signed(verified = true) {
   return new SignJWT({
     auth_time: Math.floor(Date.now() / 1000),
     email_verified: verified,
-    name,
     email: 'example@example.invalid',
     firebase: { sign_in_provider: 'password' },
   })
@@ -342,20 +329,7 @@ async function signed(verified = true, name) {
     .sign(privateKey)
 }
 const resolver = async () => publicKey
-assert.deepEqual(await verifyUser(await signed(), cfg.FIREBASE_PROJECT_ID, resolver), {
-  uid: 'member',
-  signupName: null,
-})
-for (const [input, expected] of [
-  ['  민준 Kim  ', '민준 Kim'],
-  ['  ', null],
-  ['x'.repeat(29), null],
-  ['a\u202eb', null],
-]) {
-  const user = await verifyUser(await signed(true, input), cfg.FIREBASE_PROJECT_ID, resolver)
-  assert.equal(user.signupName, expected)
-}
-console.log('PASS optional registration names, private guest view, member name edits and clearing')
+assert.equal(await verifyUser(await signed(), cfg.FIREBASE_PROJECT_ID, resolver), 'member')
 await assert.rejects(verifyUser(await signed(false), cfg.FIREBASE_PROJECT_ID, resolver))
 await assert.rejects(verifyUser(await signed(), 'wrong-project', resolver))
 console.log(
