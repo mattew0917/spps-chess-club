@@ -9,6 +9,9 @@ export type Player = {
   wins: Partial<Record<Mode, number>>
   name?: string
   nickname?: string | null
+  bio?: string | null
+  avatar?: string | null
+  favorite?: string | null
   older: boolean
   joined?: number
 } & Partial<Record<Mode, number | null>>
@@ -66,6 +69,20 @@ export function standings(players: Player[], filter: Filter = 'all') {
       return { p, wins, rank }
     })
 }
+
+export const avatars = ['initials', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'] as const
+export const topics = ['Suggestion', 'Report a problem', 'Club question', 'Other'] as const
+export type Feedback = {
+  id: number
+  author: number
+  handle: string | null
+  category: string
+  message: string
+  created: number
+  sent: number | null
+}
+export type Inbox = { entries: Feedback[]; more: boolean; configured: boolean }
+export type Receipt = { emailed: boolean }
 
 export type RosterRecord = {
   id: number

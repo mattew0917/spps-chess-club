@@ -1,8 +1,9 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
 import { clubApi, reply } from './club.ts'
+import type { MailConfig } from './feedback.ts'
 import { initialize } from './schema.ts'
 
-interface Env {
+interface Env extends MailConfig {
   DB: D1Database
   FIREBASE_PROJECT_ID?: string
   FIREBASE_WEB_API_KEY?: string
@@ -57,7 +58,7 @@ export default {
     }
     try {
       await initialize(env.DB)
-      return await clubApi(request, env.DB, identity, env.ADMIN_UID?.trim() || '')
+      return await clubApi(request, env.DB, identity, env.ADMIN_UID?.trim() || '', env)
     } catch {
       return reply({ error: 'Check the database connection and try again.' }, 503)
     }

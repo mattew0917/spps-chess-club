@@ -36,6 +36,16 @@ export const isoDay = (d: Date) =>
   new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 export function Avatar({ player: p, size = 36 }: { player: Player; size?: number }) {
   const color = ['#c4dfff', '#ffe7b4', '#ffd4ba', '#dcd2ff', '#bde9db', '#fed8ec'][p.id % 6]
+  if (p.avatar && p.avatar !== 'initials')
+    return (
+      <span
+        className="avatar cg-wrap"
+        aria-hidden="true"
+        style={{ width: size, height: size, background: color }}
+      >
+        <span className={'board-piece white ' + p.avatar} style={{ width: '94%', height: '94%' }} />
+      </span>
+    )
   return p.name ? (
     <img
       src={'/player-' + p.id + '.svg'}
@@ -48,7 +58,7 @@ export function Avatar({ player: p, size = 36 }: { player: Player; size?: number
       className="avatar initials"
       style={{ width: size, height: size, background: color, fontSize: size * 0.41 }}
     >
-      {display(p).slice(0, 2).toUpperCase()}
+      {Array.from(display(p)).slice(0, 2).join('').toUpperCase()}
     </span>
   )
 }

@@ -18,6 +18,7 @@ import ClubApp from './club-app'
 import './pieces.css'
 import './globals.css'
 import './membership.css'
+import './community.css'
 
 function message(error: unknown) {
   const code = (error as { code?: string })?.code

@@ -7,6 +7,10 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 | Action | Guest | Member | Admin |
 | --- | --- | --- | --- |
 | View club standings, player handles, ratings and the last ten club results per player | Yes | Yes | Yes |
+| Browse opening guides and replay variations | Yes | Yes | Yes |
+| Edit your own profile and read members’ bios | — | Yes | Yes |
+| Submit feedback | — | Yes | Yes |
+| Read the feedback inbox and retry pending mail | — | — | Yes |
 | Link a Chess.com username and sync games | — | Yes | Yes |
 | See full game histories, assignments and the Stockfish board | — | Yes | Yes |
 | Publish assignments, review progress and import assignments | — | — | Yes |
@@ -67,6 +71,21 @@ In **Firebase Authentication → Settings → Authorized domains**, add the host
 5. Share the site link with guests. Give the separate code privately to members. After registration and email verification, they can enter it under **Join as a member**. They will appear on the leaderboard once they link Chess.com.
 6. Before inviting the whole club, use a second account to check that guest access is read-only and an invite unlocks member features.
 
+### Profiles and openings
+
+Open the avatar menu, then **My profile → Edit profile**. The optional display name, about text, chess avatar and favorite opening are visible to active members. Clearing the display name restores the Chess.com username or member label. Edits leave results and permissions unchanged.
+
+Choose **Openings** to browse 24 guides. Search for an opening, variation, ECO code or sequence such as **1. e4 c5**. Select a move to replay it, use the arrow keys with the board focused, or flip the board. For a variation, the notes describe the parent opening. Members can select **Analyze position** to continue from the displayed move with Stockfish.
+
+### Feedback by email
+
+The Worker creates the new D1 tables automatically. Members can open **Feedback** from the avatar menu or page footer. The admin can read messages under **Admin → Feedback inbox** even when email is unavailable. The inbox stores the category, message, author number, Chess.com handle if linked, and timestamps. Each member can send one message per minute and up to five in any 24 hours.
+
+1. Create a sending-only key in [Resend](https://resend.com/api-keys). For initial testing with the default sender, use the email address of the Resend account as the sole recipient.
+2. In **Cloudflare → Workers & Pages → spps-chess-club → Settings → Variables and Secrets**, add **RESEND_API_KEY** and **ADMIN_EMAIL** as runtime secrets. Select **Deploy**. For regular production sending, verify a sender domain in Resend and add **FEEDBACK_FROM** as a plain sender address on that domain, such as club@example.org. The Worker uses onboarding@resend.dev when this setting is absent.
+3. Only the server chooses the recipient. Resend receives the message, category, member number and linked handle for email delivery. Never put a key or mail settings in client code or GitHub.
+4. Open **Admin → Feedback inbox** to see delivery status. If a message is pending after configuring email, select **Send pending email**. An accepted message has been handed to Resend. Check Resend's email log for final delivery or bounces.
+
 ### Bring over assignments
 
 On the previous private site, open the admin avatar menu and choose **Export assignments**. On the new site, open **Admin → Import assignments → Choose export file** and select `spps-assignments.json`. Review the count and confirm. The upload preserves titles, instructions, game targets, formats and dates. It skips matching titles with the same start time. This export contains no user accounts or game records. Keep the file private.
@@ -96,4 +115,7 @@ The tests use SQLite, simulated Chess.com responses, local token signing keys an
 - [Cloudflare Workers Git integration](https://developers.cloudflare.com/workers/ci-cd/builds/)
 - [Cloudflare runtime variables](https://developers.cloudflare.com/workers/configuration/environment-variables/)
 - [D1 provisioning](https://developers.cloudflare.com/changelog/post/2025-10-24-automatic-resource-provisioning/)
+- [Cloudflare runtime secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+- [Resend email on Cloudflare Workers](https://resend.com/docs/send-with-cloudflare-workers)
+- [Resend’s default sender restrictions](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain)
 - [Asset and engine credits](public/credits.txt)

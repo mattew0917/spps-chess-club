@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "npm run build && wrangler dev",
     "build": "tsc --noEmit && vite build",
-    "test": "node --experimental-strip-types tests/club.mjs && node tests/drag.mjs",
+    "test": "node --experimental-strip-types tests/club.mjs && node tests/drag.mjs && node --experimental-strip-types tests/openings.mjs",
     "deploy": "wrangler deploy",
     "check:worker": "wrangler deploy --dry-run --outdir .worker-dist",
     "format": "prettier --write --single-quote --no-semi --print-width 105 app/*.tsx app/globals.css lib/*.ts server/*.ts tests/*.mjs",

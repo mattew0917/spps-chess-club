@@ -22,6 +22,7 @@ function query(sql, params = []) {
   }
 }
 const db = { prepare: query, batch: (arr) => arr.map((q) => q.all()) }
+let mail = {}
 let identity = 'admin'
 const base = 'https://example.org'
 let now = Date.UTC(2026, 11, 12, 12, 0, 0)
@@ -53,7 +54,7 @@ async function call(body, code = 200, suffix = '') {
         }
       : {},
   )
-  const res = await clubApi(request, db, identity, 'admin')
+  const res = await clubApi(request, db, identity, 'admin', mail)
   const data = await res.json()
   assert.equal(res.status, code, data.error)
   return data
@@ -95,6 +96,101 @@ await call({ action: 'delete', id: 1 }, 403)
 await call({ action: 'connect', handle: 'one' }, 400)
 now += 30000
 await call({ action: 'connect', handle: 'two' })
+// Existing players have no profile rows when a deployed club upgrades.
+sqlite.exec(schema)
+const profile = {
+  action: 'profile',
+  nickname: '  Endgame fan  ',
+  bio: 'Rooks on the seventh',
+  avatar: 'rook',
+  favorite: 'scotch',
+}
+await call({ ...profile, owner: owner.self }, 400)
+await call({ ...profile, bio: 'y'.repeat(181) }, 400)
+await call({ ...profile, nickname: 'x'.repeat(29) }, 400)
+await call({ ...profile, avatar: 'unknown' }, 400)
+await call({ ...profile, favorite: 'invalid' }, 400)
+const edit = await call({ ...profile, handle: 'other', admin: true, wins: 40 })
+const edited = edit.players.find((p) => p.id === member.self)
+assert.equal(edited.nickname, 'Endgame fan')
+assert.equal(edited.handle, 'two')
+assert.equal(edited.admin, 0)
+assert.deepEqual(edited.wins, {})
+assert.equal(edited.favorite, 'scotch')
+assert.equal(edited.avatar, 'rook')
+assert.equal(edit.players.find((p) => p.id === owner.self).nickname, null)
+identity = 'visitor'
+for (const action of ['profile', 'retry-feedback', 'feedback']) await call({ action }, 403)
+await call(null, 403, '?inbox=1')
+const publicRow = (await call()).players.find((p) => p.id === member.self)
+for (const key of ['nickname', 'bio', 'avatar', 'favorite']) assert.ok(!(key in publicRow))
+identity = 'admin'
+assert.equal((await call()).players.find((p) => p.id === member.self).bio, profile.bio)
+identity = 'member'
+const reset = await call({ ...profile, nickname: ' ', bio: '', avatar: 'initials', favorite: '' })
+assert.equal(reset.players.find((p) => p.id === member.self).nickname, null)
+console.log(
+  'PASS profile edits, field validation, clearing, guest privacy, membership and score protection',
+)
+
+const note = {
+  action: 'feedback',
+  category: 'Suggestion',
+  message: 'Can we practice the Scotch?',
+  to: 'unwanted@example.net',
+}
+await call({ ...note, message: '   ' }, 400)
+await call({ ...note, category: 'bad' }, 400)
+await call({ ...note, message: 'a'.repeat(2001) }, 400)
+await call(null, 403, '?inbox=1')
+await call({ action: 'retry-feedback', id: 1 }, 403)
+assert.equal((await call(note)).emailed, false)
+await call(note, 429)
+assert.ok(!JSON.stringify(await call()).includes(note.message))
+identity = 'admin'
+let box = await call(null, 200, '?inbox=1')
+assert.equal(box.configured, false)
+assert.equal(box.entries.length, 1)
+assert.equal(box.entries[0].author, member.self)
+assert.equal(box.entries[0].handle, 'two')
+assert.equal(box.entries[0].message, note.message)
+assert.equal(box.entries[0].sent, null)
+const sent = []
+mail = { ADMIN_EMAIL: 'admin@example.org', RESEND_API_KEY: 'dummy', FEEDBACK_FROM: 'club@example.org' }
+let fail = true
+globalThis.fetch = async (url, init) => {
+  sent.push({ url, headers: init.headers, data: JSON.parse(init.body) })
+  return fail
+    ? Response.json({ error: 'provider unavailable' }, { status: 503 })
+    : Response.json({ id: 'testmail' })
+}
+const retry = { action: 'retry-feedback', id: box.entries[0].id }
+assert.deepEqual(await call(retry), { emailed: false })
+fail = false
+assert.deepEqual(await call(retry), { emailed: true })
+assert.deepEqual(await call(retry), { emailed: true })
+assert.equal(sent.length, 2)
+assert.deepEqual(sent[0], sent[1])
+assert.equal(sent[0].url, 'https://api.resend.com/emails')
+assert.deepEqual(sent[0].data.to, ['admin@example.org'])
+assert.ok(sent[0].data.text.endsWith(note.message))
+assert.ok(sent[0].headers['Idempotency-Key'])
+assert.equal((await call(null, 200, '?inbox=1')).entries[0].sent, now)
+identity = 'member'
+const baseline = now
+for (let i = 0; i < 4; i++) {
+  now += 60001
+  assert.deepEqual(await call(note), { emailed: true })
+}
+now += 60001
+await call(note, 429)
+assert.equal(sent.length, 6)
+now = baseline
+mail = {}
+globalThis.fetch = fakeFetch
+console.log(
+  'PASS feedback inbox access, failed delivery, fixed recipient, retry, duplicate prevention and limits',
+)
 const game = (uuid, user, opponent, result, seconds, time_class = 'rapid') => ({
   uuid,
   rules: 'chess',
@@ -146,6 +242,8 @@ identity = 'admin'
 await call({ action: 'membership', decision: 'suspend', id: member.self })
 identity = 'member'
 await call(null, 403)
+await call(profile, 403)
+await call(note, 403)
 await call({ action: 'join', code: valid }, 403)
 identity = 'admin'
 await call({ action: 'membership', decision: 'restore', id: member.self })

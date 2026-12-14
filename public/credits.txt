@@ -2,6 +2,9 @@ The SPPS emblem is supplied by SPPS Chess Club.
 Sign-in photograph by Hogir saeed, https://unsplash.com/photos/6gASztttN-Q
 Tournament boards photograph by Dane Crivellaro, https://unsplash.com/photos/0n7fgIqysAE
 Both photographs are used under the Unsplash License, https://unsplash.com/license
+Opening variation names, move sequences and ECO codes adapted from the Lichess chess-openings collection (CC0) https://github.com/lichess-org/chess-openings
+Opening guides use the Chess.com openings reference https://www.chess.com/openings and link to each individual entry.
+Four Knights history also references Freeborough and Ranken, Chess Openings Ancient and Modern, “The Four Knights’ Game”.
 Chess pieces by Cburnett via Chessground https://github.com/lichess-org/chessground/blob/master/assets/chessground.cburnett.css (GPL).
 Stockfish.js 18 Lite Single by Nathan Rugg, Chess.com, the Stockfish authors and contributors. GPLv3. Unmodified engine source and build instructions at https://github.com/nmrugg/stockfish.js/tree/v18.0.8 and https://github.com/nmrugg/stockfish.js. See /engine/Copying.txt.
 Manrope and Public Sans are distributed under the SIL Open Font License. See /manrope-license.txt and /public-sans-license.txt.

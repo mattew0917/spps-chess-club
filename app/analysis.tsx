@@ -136,7 +136,13 @@ function useStockfish(fen: string, ended: boolean) {
     },
   }
 }
-export default function Analysis({ game, onHistory }: { game: Game | null; onHistory: () => void }) {
+export default function Analysis({
+  game,
+  onHistory,
+}: {
+  game: (Pick<Game, 'pgn' | 'color'> & { study?: boolean }) | null
+  onHistory: () => void
+}) {
   const initial = useMemo(() => {
     try {
       return loadLine(game?.pgn || '')
@@ -146,7 +152,9 @@ export default function Analysis({ game, onHistory }: { game: Game | null; onHis
   }, [game])
   const [line, setLine] = useState(initial || loadLine(''))
   const [branch, change] = useState<Line | null>(null)
-  const [n, setN] = useState(Math.min(initial?.moves.length || 0, 14))
+  const [n, setN] = useState(
+    game?.study ? initial?.moves.length || 0 : Math.min(initial?.moves.length || 0, 14),
+  )
   const [flip, rotate] = useState(game?.color === 'black')
   const [source, choose] = useState<Square | null>(null)
   const gesture = useRef<{

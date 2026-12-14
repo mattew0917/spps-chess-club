@@ -1,7 +1,10 @@
 'use client'
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Bell,
+  BookOpen,
+  Pencil,
+  MessageSquare,
   Check,
   ChartNoAxesCombined,
   ChessPawn,
@@ -46,16 +49,32 @@ import {
   Format,
 } from './views'
 import Analysis from './analysis'
+import { ProfileEditor, ProfileDetails } from './profile'
+import { FeedbackPage, FeedbackInbox } from './feedback'
+const Openings = lazy(() => import('./openings'))
 
 const tabs = [
   ['Dashboard', LayoutDashboard],
   ['Assignments', ClipboardList],
   ['Leaderboard', Trophy],
   ['Analysis', ChartNoAxesCombined],
+  ['Openings', BookOpen],
 ] as const
-type Modal = 'connect' | 'settings' | 'disconnect' | 'delete' | 'create' | 'edit' | 'notices' | 'account'
+type Modal =
+  | 'profile'
+  | 'connect'
+  | 'settings'
+  | 'disconnect'
+  | 'delete'
+  | 'create'
+  | 'edit'
+  | 'notices'
+  | 'account'
 type RequestData = Record<string, unknown>
-async function api(body?: RequestData, path = '') {
+function api(body?: RequestData, path = '') {
+  return request<Club>(body, path)
+}
+async function request<T>(body?: RequestData, path = '') {
   const token = await getAuth().currentUser?.getIdToken()
   if (!token) throw Error('Sign in to view the club.')
   const authHeaders = { Authorization: 'Bearer ' + token }
@@ -72,7 +91,7 @@ async function api(body?: RequestData, path = '') {
   if (res.status === 401) throw Error('Sign in to view the club.')
   if (!res.headers.get('content-type')?.includes('application/json'))
     throw Error('The club server is unavailable. Please try again.')
-  const payload = (await res.json()) as Club & { error?: string }
+  const payload = (await res.json()) as T & { error?: string }
   if (!res.ok) throw Error(payload.error || 'The request could not be completed.')
   return payload
 }
@@ -92,7 +111,7 @@ export default function ClubApp() {
     [historyError, hError] = useState(''),
     [loading, wait] = useState(false)
   const [page, more] = useState(20),
-    [position, review] = useState<Game | null>(null),
+    [position, review] = useState<(Pick<Game, 'pgn' | 'color'> & { study?: boolean }) | null>(null),
     [version, refresh] = useState(0)
   const [seen, mark] = useState(0)
   const [area, param] = route.split('/'),
@@ -160,7 +179,7 @@ export default function ClubApp() {
   function profile(user: number) {
     go('profile/' + user)
   }
-  function analyze(g: Game | null) {
+  function analyze(g: typeof position) {
     review(g)
     refresh((x) => x + 1)
     go('analysis')
@@ -268,7 +287,12 @@ export default function ClubApp() {
         'assignments',
       )
   }
-  if (club?.guest) return <GuestPortal club={club} api={api} accept={set} />
+  const library = area === 'openings' && (
+    <Suspense fallback={<div className="loadingLine" role="status" aria-label="Loading openings" />}>
+      <Openings slug={param} analyze={club?.guest ? undefined : analyze} />
+    </Suspense>
+  )
+  if (club?.guest) return <GuestPortal club={club} api={api} accept={set} library={library} />
   if (!club || !self)
     return (
       <main className="waiting">
@@ -359,10 +383,16 @@ export default function ClubApp() {
           <div className="crumb">
             <button
               className="link subdued"
-              onClick={() => go(area === 'assignment' ? 'assignments' : 'dashboard')}
+              onClick={() =>
+                go(area === 'assignment' ? 'assignments' : area === 'inbox' ? 'admin' : 'dashboard')
+              }
             >
               <ChevronLeft />
-              {area === 'assignment' ? 'Assignments' : 'Dashboard'}
+              {area === 'assignment'
+                ? 'Assignments'
+                : area === 'inbox'
+                  ? 'Club administration'
+                  : 'Dashboard'}
             </button>
           </div>
         )}
@@ -374,14 +404,22 @@ export default function ClubApp() {
             </button>
           </div>
         )}
-        {area === 'admin' && asAdmin ? (
+        {library ? (
+          library
+        ) : area === 'feedback' ? (
+          <FeedbackPage request={request} player={self} />
+        ) : area === 'inbox' && asAdmin ? (
+          <FeedbackInbox request={request} />
+        ) : area === 'admin' && asAdmin ? (
           <Management club={club} busy={busy} send={save} refresh={() => saveRead()} />
         ) : area === 'dashboard' ? (
           <>
             <div className="pageHeading homeHeading">
               <div>
                 <h1>
-                  {self.handle ? 'Welcome back, ' + self.handle + '!' : 'Welcome to SPPS Chess Club!'}
+                  {self.nickname || self.handle
+                    ? 'Welcome back, ' + display(self) + '!'
+                    : 'Welcome to SPPS Chess Club!'}
                 </h1>
                 <div className="today">
                   {new Date().toLocaleDateString('en-US', {
@@ -498,6 +536,10 @@ export default function ClubApp() {
               </div>
               {isMe ? (
                 <div className="actions">
+                  <button className="primary" onClick={() => open('profile')}>
+                    <Pencil />
+                    Edit profile
+                  </button>
                   {connectAction}
                   {player.handle && (
                     <button className="outline" onClick={() => open('settings')}>
@@ -516,6 +558,7 @@ export default function ClubApp() {
                 </button>
               ) : null}
             </div>
+            <ProfileDetails player={player} />
             {player.handle && (
               <div className="ratingLine">
                 {modes
@@ -568,6 +611,9 @@ export default function ClubApp() {
         )}
         <footer>
           SPPS Chess Club{' '}
+          <a href="#feedback" className="link">
+            Feedback
+          </a>
           <a href="/credits.txt" target="_blank" rel="noreferrer">
             Credits
           </a>
@@ -591,7 +637,14 @@ export default function ClubApp() {
             <button className="close" aria-label="Close" onClick={() => open(null)}>
               <X />
             </button>
-            {modal === 'connect' ? (
+            {modal === 'profile' ? (
+              <ProfileEditor
+                player={self}
+                busy={busy}
+                cancel={() => open(null)}
+                save={(body) => save(body, 'Profile saved.')}
+              />
+            ) : modal === 'connect' ? (
               <form onSubmit={submit}>
                 <h2 id="dialog-heading">Connect Chess.com</h2>
                 <p>
@@ -648,6 +701,10 @@ export default function ClubApp() {
                   <button onClick={() => open(!self.handle ? 'connect' : 'settings')}>
                     <ChessPawn />
                     {!self.handle ? 'Connect Chess.com' : 'Chess.com account'}
+                  </button>
+                  <button onClick={() => go('feedback')}>
+                    <MessageSquare />
+                    Feedback
                   </button>
                   <button onClick={() => signOut(getAuth())}>
                     <LogOut />

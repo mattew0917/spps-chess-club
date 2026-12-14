@@ -1,7 +1,9 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react'
+import { useState, useEffect, useRef, type ReactNode, type FormEvent } from 'react'
 import { getAuth, signOut } from 'firebase/auth'
 import {
   KeyRound,
+  BookOpen,
+  Inbox,
   Copy,
   Check,
   ChevronLeft,
@@ -28,10 +30,12 @@ export function GuestPortal({
   club,
   api,
   accept,
+  library,
 }: {
   club: Club
   api: Call
   accept: (c: Club) => void
+  library: ReactNode
 }) {
   const [filter, filterBy] = useState<Filter>('all'),
     [selected, show] = useState<number>()
@@ -94,89 +98,108 @@ export function GuestPortal({
         </div>
       </header>
       <main className="wrap">
-        <div className="pageHeading">
-          <h1>{member ? 'Player profile' : 'Club leaderboard'}</h1>
-          {member && (
-            <button className="link" onClick={() => show(undefined)}>
+        {library ? (
+          <>
+            <a className="link" href="#dashboard" onClick={() => show(undefined)}>
               <ChevronLeft />
-              All players
-            </button>
-          )}
-        </div>
-        <div className="guestLayout">
-          <div>
-            {member ? (
-              <>
-                <div className="panel publicProfile">
-                  <div className="row">
-                    <Avatar player={member} size={58} />
-                    <div>
-                      <h2>{display(member)}</h2>
-                      <p>
-                        Rank #{rank?.rank} · {rank?.wins} club wins
-                      </p>
+              Club leaderboard
+            </a>
+            {library}
+          </>
+        ) : (
+          <>
+            <div className="pageHeading">
+              <h1>{member ? 'Player profile' : 'Club leaderboard'}</h1>
+              {!member && (
+                <a href="#openings" className="outline">
+                  <BookOpen />
+                  Openings
+                </a>
+              )}
+
+              {member && (
+                <button className="link" onClick={() => show(undefined)}>
+                  <ChevronLeft />
+                  All players
+                </button>
+              )}
+            </div>
+            <div className="guestLayout">
+              <div>
+                {member ? (
+                  <>
+                    <div className="panel publicProfile">
+                      <div className="row">
+                        <Avatar player={member} size={58} />
+                        <div>
+                          <h2>{display(member)}</h2>
+                          <p>
+                            Rank #{rank?.rank} · {rank?.wins} club wins
+                          </p>
+                        </div>
+                      </div>
+                      <div className="ratingLine">
+                        {modes
+                          .filter((m) => member[m])
+                          .map((m) => (
+                            <span key={m}>
+                              {label(m)} <b>{member[m]}</b>
+                            </span>
+                          ))}
+                      </div>
                     </div>
-                  </div>
-                  <div className="ratingLine">
-                    {modes
-                      .filter((m) => member[m])
-                      .map((m) => (
-                        <span key={m}>
-                          {label(m)} <b>{member[m]}</b>
-                        </span>
-                      ))}
-                  </div>
-                </div>
-                {loading ? (
-                  <div className="empty" role="status">
-                    Loading games…
-                  </div>
+                    {loading ? (
+                      <div className="empty" role="status">
+                        Loading games…
+                      </div>
+                    ) : (
+                      <GameList
+                        title="Recent club games"
+                        players={club.players}
+                        games={games}
+                        profile={show}
+                      />
+                    )}
+                  </>
                 ) : (
-                  <GameList
-                    title="Recent club games"
-                    players={club.players}
-                    games={games}
-                    profile={show}
-                  />
+                  <Ranking club={club} open={show} filter={filter} setFilter={filterBy} busy={busy} />
                 )}
-              </>
-            ) : (
-              <Ranking club={club} open={show} filter={filter} setFilter={filterBy} busy={busy} />
-            )}
-          </div>
-          <aside className="joinPanel panel">
-            <h2>
-              <KeyRound className="blue" />
-              Join as a member
-            </h2>
-            <p>
-              You’re viewing the club as a guest. Use an invite code from your admin to link Chess.com,
-              complete assignments and analyze games.
-            </p>
-            <form onSubmit={join}>
-              <label>
-                Invite code
-                <input
-                  name="code"
-                  maxLength={32}
-                  placeholder="Enter your code"
-                  required
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-              <button className="primary wide" disabled={busy}>
-                {busy ? 'Joining…' : 'Join club'}
-              </button>
-            </form>
-            {error && (
-              <p role="alert" className="error">
-                {error}
-              </p>
-            )}
-          </aside>
-        </div>
+              </div>
+              <aside className="joinPanel panel">
+                <h2>
+                  <KeyRound className="blue" />
+                  Join as a member
+                </h2>
+                <p>
+                  You’re viewing the club as a guest. Use an invite code from your admin to link
+                  Chess.com, complete assignments and analyze games.
+                </p>
+                <form onSubmit={join}>
+                  <label>
+                    Invite code
+                    <input
+                      name="code"
+                      maxLength={32}
+                      placeholder="Enter your code"
+                      required
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </label>
+                  <button className="primary wide" disabled={busy}>
+                    {busy ? 'Joining…' : 'Join club'}
+                  </button>
+                </form>
+                {error && (
+                  <p role="alert" className="error">
+                    {error}
+                  </p>
+                )}
+              </aside>
+            </div>
+          </>
+        )}
         <footer>
           SPPS Chess Club{' '}
           <a target="_blank" href="/credits.txt" rel="noreferrer">
@@ -224,10 +247,16 @@ export function Management({
     <>
       <div className="pageHeading">
         <h1>Club administration</h1>
-        <button disabled={busy} className="outline" onClick={refresh}>
-          <RefreshCw />
-          Refresh roster
-        </button>
+        <div className="actions">
+          <a className="outline" href="#inbox">
+            <Inbox />
+            Feedback inbox
+          </a>
+          <button disabled={busy} className="outline" onClick={refresh}>
+            <RefreshCw />
+            Refresh roster
+          </button>
+        </div>
       </div>
       <div className="detailGrid">
         <section className="panel roster">

@@ -1,4 +1,6 @@
-import { modes, type Mode, type Player, type Game, type Task } from '../lib/club.ts'
+import { avatars, modes, type Mode, type Player, type Game, type Task } from '../lib/club.ts'
+import { openings } from '../lib/openings.ts'
+import { sendFeedback, feedbackInbox, retryEmail, type MailConfig } from './feedback.ts'
 import { ClubError, readPublic, summary, parseGames, monthOf } from '../lib/chesscom.ts'
 
 type Stored = Omit<Player, 'wins' | 'older'> & {
@@ -39,7 +41,11 @@ async function history(db: D1Database, id: number, offset: number) {
 }
 async function snapshot(db: D1Database, self: number, isAdmin: boolean) {
   const [members, winRows, allTasks, progress] = await db.batch<Record<string, unknown>>([
-    db.prepare('SELECT ' + playerFields + " FROM players WHERE membership='active'"),
+    db.prepare(
+      'SELECT ' +
+        playerFields +
+        ",bio,avatar,favorite FROM players LEFT JOIN profiles ON profiles.player=players.id WHERE membership='active'",
+    ),
     db.prepare(rankingSQL),
     db.prepare('SELECT * FROM assignments ORDER BY due DESC'),
     db.prepare(progressSQL),
@@ -197,7 +203,13 @@ async function guestView(db: D1Database) {
   }))
   return { guest: true, self: 0, players, tasks: [], games: [], sample: false, more: false }
 }
-export async function clubApi(request: Request, db: D1Database, identity: string, adminUid: string) {
+export async function clubApi(
+  request: Request,
+  db: D1Database,
+  identity: string,
+  adminUid: string,
+  mail: MailConfig = {},
+) {
   try {
     const post = request.method === 'POST'
     if (post) {
@@ -233,6 +245,8 @@ export async function clubApi(request: Request, db: D1Database, identity: string
     }
     if (current?.membership === 'suspended')
       return reply({ error: 'Your access has been paused. Contact the club administrator.' }, 403)
+    if (!isAdmin && !post && url.searchParams.has('inbox'))
+      return reply({ error: 'Only the administrator can read feedback.' }, 403)
     if (!current || current.membership !== 'active') {
       if (!post) {
         if (url.searchParams.has('player')) {
@@ -283,6 +297,11 @@ export async function clubApi(request: Request, db: D1Database, identity: string
       return reply(await snapshot(db, current.id, false))
     }
     const p = { ...current, admin: isAdmin ? 1 : 0 }
+    if (!post && url.searchParams.has('inbox')) {
+      return reply(
+        await feedbackInbox(db, mail, Number(url.searchParams.get('before') || Number.MAX_SAFE_INTEGER)),
+      )
+    }
     if (!post && url.searchParams.has('player')) {
       const owner = Number(url.searchParams.get('player')),
         offset = Number(url.searchParams.get('offset') || 0)
@@ -294,7 +313,40 @@ export async function clubApi(request: Request, db: D1Database, identity: string
     }
     let code: string | undefined
     if (post) {
-      if (b.action === 'connect' || b.action === 'sync' || b.action === 'older') {
+      if (b.action === 'feedback') {
+        const result = await sendFeedback(db, mail, p, b.category, b.message)
+        return result
+          ? reply(result)
+          : reply({ error: 'Allow a minute between messages. Each member can send five per day.' }, 429)
+      }
+      if (b.action === 'retry-feedback') {
+        if (!isAdmin) return reply({ error: 'Only the administrator can retry feedback email.' }, 403)
+        return reply(await retryEmail(db, mail, b.id))
+      }
+      if (b.action === 'profile') {
+        ensure(b.owner === undefined || b.owner === p.id, 'You can only edit your own profile.')
+        const { nickname, bio, avatar, favorite } = b
+        ensure(
+          typeof nickname === 'string' &&
+            nickname.length <= 28 &&
+            !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(nickname),
+          'Choose a display name of up to 28 characters.',
+        )
+        ensure(typeof bio === 'string' && bio.length <= 180, 'Keep your bio to 180 characters or fewer.')
+        ensure(avatars.includes(avatar), 'Choose an avatar.')
+        ensure(
+          favorite === '' || openings.some((o) => o.id === favorite),
+          'Choose a favorite opening from the list.',
+        )
+        await db.batch([
+          db.prepare('UPDATE players SET nickname=? WHERE id=?').bind(nickname.trim() || null, p.id),
+          db
+            .prepare(
+              'INSERT INTO profiles(player,bio,avatar,favorite) VALUES(?,?,?,?) ON CONFLICT(player) DO UPDATE SET bio=excluded.bio,avatar=excluded.avatar,favorite=excluded.favorite',
+            )
+            .bind(p.id, bio.trim(), avatar, favorite),
+        ])
+      } else if (b.action === 'connect' || b.action === 'sync' || b.action === 'older') {
         const target =
           b.action !== 'connect' && b.owner && b.owner !== p.id
             ? await db

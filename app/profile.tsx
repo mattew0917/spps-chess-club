@@ -1,0 +1,122 @@
+import { useState } from 'react'
+import { BookOpen, Check, ChevronDown } from 'lucide-react'
+import { avatars, type Player } from '../lib/club'
+import { openings } from '../lib/openings'
+import { Avatar } from './views'
+
+const choices = [...openings].sort((a, b) => a.name.localeCompare(b.name))
+
+export function ProfileDetails({ player }: { player: Player }) {
+  const favorite = openings.find((o) => o.id === player.favorite)
+  if (!player.bio && !favorite) return null
+  return (
+    <div className="profileDetails">
+      {player.bio && <p>{player.bio}</p>}
+      {favorite && (
+        <div className="row">
+          <span>Favorite opening</span>
+          <a className="link" href={'#openings/' + favorite.id}>
+            <BookOpen />
+            {favorite.name}
+          </a>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ProfileEditor({
+  player,
+  busy,
+  cancel,
+  save,
+}: {
+  player: Player
+  busy: boolean
+  cancel: () => void
+  save: (body: Record<string, unknown>) => void
+}) {
+  const [nickname, name] = useState(player.nickname || '')
+  const [bio, describe] = useState(player.bio || '')
+  const [avatar, choose] = useState(player.avatar || 'initials')
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        save({
+          action: 'profile',
+          owner: player.id,
+          nickname,
+          avatar,
+          bio,
+          favorite: new FormData(e.currentTarget).get('favorite'),
+        })
+      }}
+    >
+      <h2 id="dialog-heading">Edit profile</h2>
+      <p className="hint">
+        Only club members see these details. Use a nickname and keep personal contact information out of
+        your bio.
+      </p>
+      <label>
+        Display name
+        <input
+          value={nickname}
+          onChange={(e) => name(e.target.value)}
+          maxLength={28}
+          autoComplete="off"
+          placeholder={player.handle || (player.admin ? 'Club admin' : 'Member ' + player.id)}
+        />
+      </label>
+      <fieldset className="avatarChoices">
+        <legend>Avatar</legend>
+        {avatars.map((value) => (
+          <label key={value} title={value === 'initials' ? 'Initials' : value}>
+            <input
+              type="radio"
+              name="avatar"
+              value={value}
+              checked={avatar === value}
+              onChange={() => choose(value)}
+              aria-label={value === 'initials' ? 'Initials' : value}
+            />
+            <Avatar player={{ ...player, nickname: nickname.trim(), avatar: value }} size={36} />
+          </label>
+        ))}
+      </fieldset>
+      <label>
+        About me <small className="muted">{bio.length}/180</small>
+        <textarea
+          rows={3}
+          maxLength={180}
+          value={bio}
+          onChange={(e) => describe(e.target.value)}
+          placeholder="What do you like to play or practice?"
+        />
+      </label>
+      <label>
+        Favorite opening
+        <span className="with-select">
+          <select name="favorite" defaultValue={player.favorite || ''}>
+            <option value="">No favorite selected</option>
+            {choices.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </span>
+      </label>
+      <div className="formActions">
+        <button type="button" className="outline" onClick={cancel} disabled={busy}>
+          Cancel
+        </button>
+        <button className="primary" disabled={busy}>
+          <Check />
+          {busy ? 'Saving…' : 'Save changes'}
+        </button>
+      </div>
+    </form>
+  )
+}

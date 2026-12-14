@@ -48,6 +48,25 @@ CREATE TABLE IF NOT EXISTS games (
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS player_games ON games(owner,ended DESC);
 --> statement-breakpoint
+CREATE TABLE IF NOT EXISTS profiles (
+ player INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+ bio TEXT NOT NULL,
+ avatar TEXT NOT NULL,
+ favorite TEXT NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS feedback (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ author INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+ handle TEXT,
+ category TEXT NOT NULL,
+ message TEXT NOT NULL,
+ created INTEGER NOT NULL,
+ sent INTEGER
+);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS feedback_author_date ON feedback(author, created DESC);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS invites (
  id INTEGER PRIMARY KEY CHECK (id=1),
  digest TEXT NOT NULL,
