@@ -414,51 +414,31 @@ nav a[aria-current]:after {
   padding: 22px var(--pad) 18px;
 }
 .feature {
-  position: relative;
-  background: linear-gradient(104deg, #e2edff 6%, #d7e6ff 55%, #bfd6ff);
-  isolation: isolate;
-  display: flex;
+  display: grid;
+  grid-template-columns: 57% 1fr;
   align-items: center;
   min-height: 294px;
-  padding: 29px 34px 31px;
+  background: #e1ecff;
 }
 .art {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-}
-.art:before,
-.art:after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  width: 65%;
-  aspect-ratio: 1;
-  border: 1px solid #fff8;
-  right: -15%;
-  top: -34%;
-  transform: rotate(20deg);
-}
-.art:after {
-  right: -22%;
-  top: -24%;
-  z-index: -1;
+  position: relative;
+  align-self: stretch;
+  grid-column: 2;
+  grid-row: 1;
 }
 .art img {
   position: absolute;
-  width: 53%;
-  min-width: 390px;
-  right: -1.8%;
-  bottom: 0;
-  max-height: 93%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  object-position: top;
-  z-index: 1;
-  pointer-events: none;
+  object-position: 50% 38%;
 }
 .featureContent {
-  max-width: 52%;
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  padding: 29px 34px 31px;
 }
 .featureContent h2 {
   display: block;
@@ -527,6 +507,8 @@ nav a[aria-current]:after {
   transition: width 0.4s ease-out;
 }
 .feature .primary {
+  max-width: 100%;
+  white-space: normal;
   padding-inline: 21px;
 }
 .tableHead {
@@ -1401,14 +1383,10 @@ dialog form p.error {
     grid-template-rows: auto 1fr;
   }
   .feature {
-    padding: 24px 25px;
     min-height: 276px;
   }
-  .art img {
-    min-width: 0;
-    width: 55%;
-    top: auto;
-    bottom: -1%;
+  .featureContent {
+    padding: 24px 25px;
   }
   .featureContent h2 {
     font-size: 1.65rem;
@@ -1474,21 +1452,17 @@ dialog form p.error {
     grid-template-columns: minmax(0, 1fr) 304px;
   }
   .feature {
-    padding: 22px;
+    grid-template-columns: 62% 1fr;
     min-height: 265px;
   }
   .featureContent h2 {
     font-size: 1.5rem;
   }
   .featureContent {
-    max-width: 59%;
+    padding: 22px;
   }
   .feature .progress {
     margin: 22px 0;
-  }
-  .art img {
-    width: 57%;
-    right: -9%;
   }
   .gameRow {
     grid-template-columns: minmax(0, 1fr) 56px 72px 39px;
@@ -1566,16 +1540,11 @@ dialog form p.error {
   .detailGrid > * {
     width: 100%;
   }
-  .featureContent {
-    max-width: 53%;
-  }
   .feature {
-    padding: 24px;
+    grid-template-columns: 57% 1fr;
   }
-  .art img {
-    width: 50%;
-    right: 0;
-    bottom: 0;
+  .featureContent {
+    padding: 24px;
   }
   .aside {
     display: contents;
@@ -1727,24 +1696,17 @@ dialog form p.error {
     gap: 16px;
   }
   .feature {
-    padding: 20px;
+    grid-template-columns: minmax(min(100%, 222px), 65%) 1fr;
     min-height: 256px;
   }
   .featureContent {
-    max-width: 65%;
+    padding: 20px;
   }
   .featureContent h2 {
     font-size: 1.45rem;
   }
   .feature .progress {
-    max-width: 82%;
     margin: 19px 0;
-  }
-  .art img {
-    width: 58%;
-    right: -10%;
-    top: auto;
-    bottom: -1%;
   }
   .progress,
   .due {
@@ -1756,7 +1718,6 @@ dialog form p.error {
   .featureContent p {
     font-size: 0.90625rem;
     margin: 12px 0 18px;
-    max-width: 80%;
   }
   .miniBoard {
     max-width: 168px;
@@ -1857,20 +1818,12 @@ dialog form p.error {
   }
 }
 @media (max-width: 430px) {
-  .art img {
-    width: 66%;
-    right: -17%;
-    bottom: 0;
-  }
   .featureContent {
-    max-width: 70%;
+    padding-inline: 16px;
   }
   .featureContent h2 {
     font-size: 1.36rem;
     max-width: 94%;
-  }
-  .feature .progress {
-    max-width: 72%;
   }
   .feature .primary {
     font-size: 0.84375rem;
@@ -1907,10 +1860,6 @@ dialog form p.error {
   }
   nav a {
     font-size: 0.75rem;
-  }
-  .art img {
-    width: 63%;
-    right: -20%;
   }
   .progress,
   .due {

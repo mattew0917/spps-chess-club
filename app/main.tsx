@@ -163,7 +163,7 @@ function Main() {
               Follow your club’s standings, track your practice, and take another look at every move.
             </p>
           </div>
-          <img src="/knight.png" alt="" />
+          <img src="/chess-move.webp" alt="" fetchPriority="high" />
         </div>
         <div className="loginPanel panel">
           {!ready ? (

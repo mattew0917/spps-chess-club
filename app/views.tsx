@@ -310,7 +310,7 @@ export function Feature({
   return (
     <section className="feature">
       <div className="art">
-        <img src="/knight.png" alt="" />
+        <img src="/tournament-boards.webp" alt="" />
       </div>
       <div className="featureContent">
         {task ? (
