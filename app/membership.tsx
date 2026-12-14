@@ -1,0 +1,413 @@
+import { useState, useEffect, useRef, type FormEvent } from 'react'
+import { getAuth, signOut } from 'firebase/auth'
+import {
+  KeyRound,
+  Copy,
+  Check,
+  ChevronLeft,
+  LogOut,
+  Users,
+  RefreshCw,
+  ShieldCheck,
+  Clock3,
+} from 'lucide-react'
+import {
+  type Club,
+  type Game,
+  type Filter,
+  type RosterRecord,
+  standings,
+  modes,
+  label,
+  display,
+} from '../lib/club'
+import { Avatar, Ranking, GameList, shortDate, dateTime } from './views'
+
+type Call = (body?: Record<string, unknown>, path?: string) => Promise<Club>
+export function GuestPortal({
+  club,
+  api,
+  accept,
+}: {
+  club: Club
+  api: Call
+  accept: (c: Club) => void
+}) {
+  const [filter, filterBy] = useState<Filter>('all'),
+    [selected, show] = useState<number>()
+  const [games, list] = useState<Game[]>([]),
+    [error, warn] = useState(''),
+    [busy, wait] = useState(false)
+  const [loading, fetching] = useState(false)
+  const member = club.players.find((p) => p.id === selected)
+  const rank = standings(club.players).find((r) => r.p.id === selected)
+  useEffect(() => {
+    let valid = true
+    warn('')
+    list([])
+    if (!selected) return
+    fetching(true)
+    api(undefined, '?player=' + selected)
+      .then((data) => {
+        if (valid) list(data.games)
+      })
+      .catch((err) => {
+        if (valid) warn(err.message)
+      })
+      .finally(() => {
+        if (valid) fetching(false)
+      })
+    return () => {
+      valid = false
+    }
+  }, [selected])
+  async function join(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    wait(true)
+    warn('')
+    const code = new FormData(e.currentTarget).get('code')
+    try {
+      const c = await api({ action: 'join', code })
+      location.hash = 'dashboard'
+      accept(c)
+    } catch (e) {
+      warn((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      <header className="siteHeader guestHeader">
+        <div className="navWrap">
+          <a className="brand" href="/">
+            <img src="/spps.png" width={49} height={49} alt="" />
+            SPPS Chess Club
+          </a>
+          <div className="row">
+            <span className="guestTitle">Guest</span>
+            <button className="link" onClick={() => signOut(getAuth())}>
+              <LogOut />
+              Sign out
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="wrap">
+        <div className="pageHeading">
+          <h1>{member ? 'Player profile' : 'Club leaderboard'}</h1>
+          {member && (
+            <button className="link" onClick={() => show(undefined)}>
+              <ChevronLeft />
+              All players
+            </button>
+          )}
+        </div>
+        <div className="guestLayout">
+          <div>
+            {member ? (
+              <>
+                <div className="panel publicProfile">
+                  <div className="row">
+                    <Avatar player={member} size={58} />
+                    <div>
+                      <h2>{display(member)}</h2>
+                      <p>
+                        Rank #{rank?.rank} · {rank?.wins} club wins
+                      </p>
+                    </div>
+                  </div>
+                  <div className="ratingLine">
+                    {modes
+                      .filter((m) => member[m])
+                      .map((m) => (
+                        <span key={m}>
+                          {label(m)} <b>{member[m]}</b>
+                        </span>
+                      ))}
+                  </div>
+                </div>
+                {loading ? (
+                  <div className="empty" role="status">
+                    Loading games…
+                  </div>
+                ) : (
+                  <GameList
+                    title="Recent club games"
+                    players={club.players}
+                    games={games}
+                    profile={show}
+                  />
+                )}
+              </>
+            ) : (
+              <Ranking club={club} open={show} filter={filter} setFilter={filterBy} busy={busy} />
+            )}
+          </div>
+          <aside className="joinPanel panel">
+            <h2>
+              <KeyRound className="blue" />
+              Join as a member
+            </h2>
+            <p>
+              You’re viewing the club as a guest. Use an invite code from your admin to link Chess.com,
+              complete assignments and analyze games.
+            </p>
+            <form onSubmit={join}>
+              <label>
+                Invite code
+                <input
+                  name="code"
+                  maxLength={32}
+                  placeholder="Enter your code"
+                  required
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+              <button className="primary wide" disabled={busy}>
+                {busy ? 'Joining…' : 'Join club'}
+              </button>
+            </form>
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+          </aside>
+        </div>
+        <footer>
+          SPPS Chess Club{' '}
+          <a target="_blank" href="/credits.txt" rel="noreferrer">
+            Credits
+          </a>
+        </footer>
+      </main>
+    </>
+  )
+}
+type Change =
+  | { action: 'import'; schema: string; assignments: unknown[] }
+  | { action: 'invite' | 'revoke-invite' | 'membership'; id?: number; decision?: string }
+export function Management({
+  club,
+  busy,
+  send,
+  refresh,
+}: {
+  club: Club
+  busy: boolean
+  send: (payload: Change, msg: string) => Promise<void>
+  refresh: () => void
+}) {
+  const [uploadError, fileWarn] = useState('')
+  const [copied, copy] = useState(false)
+  const [pending, confirm] = useState<{ text: string; label: string; change: Change } | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (pending) dialog.current?.showModal()
+  }, [pending])
+  const expires = club.inviteExpires && club.inviteExpires > Date.now() ? club.inviteExpires : 0
+  function memberAction(row: RosterRecord) {
+    const paused = row.membership === 'suspended'
+    const whom = row.handle || 'member ' + row.id
+    confirm({
+      label: paused ? 'Restore access' : 'Pause access',
+      text: paused
+        ? 'Restore club access for ' + whom + '?'
+        : 'Pause access for ' + whom + '? They will be hidden from the leaderboard until restored.',
+      change: { action: 'membership', id: row.id, decision: paused ? 'restore' : 'suspend' },
+    })
+  }
+  return (
+    <>
+      <div className="pageHeading">
+        <h1>Club administration</h1>
+        <button disabled={busy} className="outline" onClick={refresh}>
+          <RefreshCw />
+          Refresh roster
+        </button>
+      </div>
+      <div className="detailGrid">
+        <section className="panel roster">
+          <div className="panelTop">
+            <h2>
+              <Users className="blue" />
+              Members
+            </h2>
+          </div>
+          <div className="row rosterRow">
+            <ShieldCheck className="blue" />
+            <b>{club.players.find((p) => p.id === club.self)?.handle || 'You'}</b>
+            <span className="push muted">Admin</span>
+          </div>
+          {club.management?.map((row) => (
+            <div className="rosterRow" key={row.id}>
+              <div>
+                <b>{row.handle || 'Member ' + row.id}</b>
+                <small>
+                  {row.membership === 'suspended'
+                    ? 'Paused'
+                    : row.handle
+                      ? 'Joined ' + shortDate(row.requested)
+                      : 'Awaiting Chess.com link'}
+                </small>
+              </div>
+              <button className="link" onClick={() => memberAction(row)} disabled={busy}>
+                {row.membership === 'suspended' ? 'Restore access' : 'Pause access'}
+              </button>
+            </div>
+          ))}
+          {!club.management?.length && (
+            <div className="empty">Members will appear here after they redeem an invite code.</div>
+          )}
+        </section>
+        <section className="panel joinPanel">
+          <h2>
+            <KeyRound className="blue" />
+            Club invite code
+          </h2>
+          <p>
+            Share the code privately with club members. Multiple people can use it for 30 days. You can
+            replace or revoke it at any time.
+          </p>
+          {expires > 0 && (
+            <p className="row">
+              <Clock3 />
+              Expires {dateTime(expires)}
+            </p>
+          )}
+          {club.code && expires > 0 && (
+            <>
+              <div className="inviteCode">
+                <code>{club.code}</code>
+                <button
+                  className="link"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(club.code!)
+                      copy(true)
+                      setTimeout(() => copy(false), 2000)
+                    } catch {
+                      window.prompt('Copy this code', club.code)
+                    }
+                  }}
+                >
+                  {copied ? <Check /> : <Copy />}
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+              <p className="hint">
+                Copy this code now. You won’t be able to see it again after refreshing.
+              </p>
+            </>
+          )}
+          <div className="actions">
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                expires
+                  ? confirm({
+                      label: 'Replace code',
+                      text: 'The old code will stop working immediately. Existing members keep access.',
+                      change: { action: 'invite' },
+                    })
+                  : send({ action: 'invite' }, 'Invite code created.')
+              }
+            >
+              {expires ? 'Replace code' : 'Create invite code'}
+            </button>
+            {expires > 0 && (
+              <button
+                className="outline danger"
+                disabled={busy}
+                onClick={() =>
+                  confirm({
+                    label: 'Revoke code',
+                    text: 'Stop new members from joining with this code? Existing accounts keep their roles.',
+                    change: { action: 'revoke-invite' },
+                  })
+                }
+              >
+                Revoke
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+      <section className="panel joinPanel transfer">
+        <h2>Import assignments</h2>
+        <p>
+          Choose the JSON file exported by the original SPPS dashboard. Dates and instructions carry
+          over. Matching assignments are skipped. Members start with fresh progress.
+        </p>
+        <label className="fileLabel">
+          {busy ? 'Working…' : 'Choose export file'}
+          <input
+            aria-label="Import assignments"
+            type="file"
+            accept=".json,application/json"
+            disabled={busy}
+            onChange={async (event) => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              fileWarn('')
+              if (!file) return
+              try {
+                if (file.size > 180000) throw Error()
+                const source = JSON.parse(await file.text())
+                if (source.schema !== 'spps-assignments-v1' || !Array.isArray(source.assignments))
+                  throw Error()
+                const { schema, assignments } = source
+                confirm({
+                  label: 'Import assignments',
+                  text:
+                    'Add ' +
+                    assignments.length +
+                    ' assignment(s) for all club members? Duplicate entries will be skipped.',
+                  change: { action: 'import', schema, assignments },
+                })
+              } catch {
+                fileWarn('Select the original spps-assignments.json file.')
+              }
+            }}
+          />
+        </label>
+        {uploadError && (
+          <div role="alert" className="error">
+            {uploadError}
+          </div>
+        )}
+      </section>
+      {pending && (
+        <dialog ref={dialog} aria-label="Confirm access change" onCancel={() => confirm(null)}>
+          <div className="dialogBody">
+            <h2>{pending.label}</h2>
+            <p>{pending.text}</p>
+            <div className="formActions">
+              <button className="outline" onClick={() => confirm(null)}>
+                Cancel
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  send(
+                    pending.change,
+                    pending.change.action === 'import'
+                      ? 'Assignment import complete.'
+                      : 'Club access updated.',
+                  )
+                  confirm(null)
+                }}
+              >
+                {pending.label}
+              </button>
+            </div>
+          </div>
+        </dialog>
+      )}
+    </>
+  )
+}

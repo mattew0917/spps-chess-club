@@ -1,0 +1,38 @@
+{
+  "name": "spps-chess-club",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "dev": "npm run build && wrangler dev",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-strip-types tests/club.mjs && node tests/drag.mjs",
+    "deploy": "wrangler deploy",
+    "check:worker": "wrangler deploy --dry-run --outdir .worker-dist",
+    "format": "prettier --write --single-quote --no-semi --print-width 105 app/*.tsx app/globals.css lib/*.ts server/*.ts tests/*.mjs",
+    "prebuild": "node scripts/engine.mjs",
+    "pretest": "node scripts/engine.mjs"
+  },
+  "dependencies": {
+    "chess.js": "1.4.0",
+    "firebase": "^12.8.0",
+    "jose": "^6.1.3",
+    "lucide-react": "^1.31.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "stockfish": "18.0.8"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260515.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3",
+    "vite": "8.0.13",
+    "wrangler": "4.92.0"
+  }
+}

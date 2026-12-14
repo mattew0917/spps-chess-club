@@ -1,1 +1,99 @@
-# spps-chess-club
+# SPPS Chess Club
+
+SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Workers for the website and API, and Cloudflare D1 for club records. Publishing from GitHub keeps the website in sync with the main branch.
+
+## Account permissions
+
+| Action | Guest | Member | Admin |
+| --- | --- | --- | --- |
+| View club standings, player handles, ratings and the last ten club results per player | Yes | Yes | Yes |
+| Link a Chess.com username and sync games | — | Yes | Yes |
+| See full game histories, assignments and the Stockfish board | — | Yes | Yes |
+| Publish assignments, review progress and import assignments | — | — | Yes |
+| Manage invite codes and pause or restore memberships | — | — | Yes |
+
+Everyone creates an account and verifies their email. Guests can enter an invitation code at any time to become members. Visitors who have not signed in see the account screen only. The server checks roles on every club request. A Firebase user ID set by the site owner determines who can administer the club. Signing up first grants no extra privileges.
+
+## Launch the site
+
+You can do the setup in your browser. Keep passwords, private keys, exported assignments, live data and invite codes out of this repository. The three settings below belong in the Cloudflare dashboard.
+
+### 1. Create Firebase accounts
+
+1. In the [Firebase console](https://console.firebase.google.com/), choose **Create a project** or use your existing club project. Analytics is optional.
+2. Open **Build → Authentication → Get started → Sign-in method**. Select **Email/Password**, enable the first switch, and save. Leave passwordless email links off.
+3. Go to **Project settings → General → Your apps**. Register a web app using the **</>** button. Name it **SPPS Chess Club**. Leave the Firebase Hosting option unchecked.
+4. Under **SDK setup and configuration**, select **Config**. Keep the values of `projectId` and `apiKey` handy. You only need the web app configuration. No service account key or Firestore database is needed.
+5. In **Authentication → Users → Add user**, create your own account with an email inbox you control. Copy **User UID** from your row. This value identifies the admin. If you already created your own account, copy its UID instead.
+
+### 2. Connect GitHub to Cloudflare
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Workers & Pages → Create application**. Choose a **Worker** and select **Import a repository** or **Connect to GitHub**.
+2. Authorize Cloudflare for this repository and select **mattew0917/spps-chess-club**. This authorization is separate from the ChatGPT GitHub connection.
+3. Use these settings. The Worker name must match the name in `wrangler.jsonc`.
+
+| Setting | Value |
+| --- | --- |
+| Worker name | `spps-chess-club` |
+| Production branch | `main` |
+| Root directory | Repository root |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
+| Node version | 24 if the build environment asks. Set the build variable `NODE_VERSION` to `24` if needed. |
+
+4. Choose **Save and Deploy**. Copy the resulting `workers.dev` URL. The first visit can show an account setup notice until step 3 is complete.
+5. Check **Bindings** for the D1 database named **spps-chess-club** with binding **DB**. The configuration requests automatic database provisioning. If the first deploy reports a missing database or insufficient provisioning permissions, create **spps-chess-club** under **Storage & databases → D1 SQL database**. In `wrangler.jsonc` add the database UUID as `"database_id"` next to `"database_name"` in the existing DB entry and commit. Use the same database on subsequent deploys. Tables initialize on the first verified sign-in.
+
+### 3. Set production variables
+
+Open **Workers & Pages → spps-chess-club → Settings → Variables and Secrets**. Add these three runtime values. Do not use the build-only settings for these values. Paste the values without quotes or trailing commas.
+
+| Name | Type | Value |
+| --- | --- | --- |
+| `FIREBASE_PROJECT_ID` | Text | Firebase web app `projectId` |
+| `FIREBASE_WEB_API_KEY` | Text | Firebase web app `apiKey` |
+| `ADMIN_UID` | Secret | The User UID for your own Firebase account |
+
+Select **Deploy** to apply the settings. The Firebase web key is client configuration and is sent to the browser. Never substitute a service account or private key. Only the server reads the administrator UID setting.
+
+In **Firebase Authentication → Settings → Authorized domains**, add the hostname of your Cloudflare site, without `https://` or a trailing slash. Add a custom domain here too if you connect one later.
+
+### 4. Start the club
+
+1. Visit the deployed URL and sign in with the account created in step 1. Open the verification email, follow the link, then choose **I’ve verified my email** on the club site.
+2. Check that **Admin** appears on the dashboard. If you land on the guest page, check the production `ADMIN_UID`, confirm you selected the right Firebase project, and reload the page.
+3. Select **Connect Chess.com** and enter your own public username. Account linking imports public game data and does not prove ownership of the handle.
+4. In **Admin**, choose **Create invite code**. Copy it immediately. The code is reusable for 30 days, and only its hash is stored. Use **Replace code** if you lose it or **Revoke** to stop new joins. Existing memberships stay active.
+5. Share the site link with guests. Give the separate code privately to members. After registration and email verification, they can enter it under **Join as a member**. They will appear on the leaderboard once they link Chess.com.
+6. Before inviting the whole club, use a second account to check that guest access is read-only and an invite unlocks member features.
+
+### Bring over assignments
+
+On the previous private site, open the admin avatar menu and choose **Export assignments**. On the new site, open **Admin → Import assignments → Choose export file** and select `spps-assignments.json`. Review the count and confirm. The upload preserves titles, instructions, game targets, formats and dates. It skips matching titles with the same start time. This export contains no user accounts or game records. Keep the file private.
+
+The new database starts with fresh memberships and progress. Users register again and reconnect their own Chess.com accounts. Recent games import on connection and older archives can be loaded from profiles. Club wins count from the time both players are linked in this deployment. Each game counts once, even if both players sync. Draws, outside opponents and Chess.com ratings do not add wins. Assignment progress counts games against any opponent in the specified format and time window after linking.
+
+### Updating and testing
+
+Once connected, changes on the production branch trigger Cloudflare builds. GitHub Pages alone cannot run the Worker. No GitHub Actions secret is required for Cloudflare's native Git integration.
+
+For local development, use Node.js 24. Create an untracked `.dev.vars` with the same three runtime settings for a test Firebase project. Add localhost to that project's authorized domains if needed.
+
+```sh
+npm ci
+npm test
+npm run build
+npm run check:worker
+npm run dev
+```
+
+The tests use SQLite, simulated Chess.com responses, local token signing keys and a real Stockfish WebAssembly search. They also simulate pointer movement and cancellation on the board. The production login flow requires an actual Firebase project and deployed Worker.
+
+## Official setup references
+
+- [Firebase web app configuration](https://firebase.google.com/docs/web/setup)
+- [Firebase email and password accounts](https://firebase.google.com/docs/auth/web/password-auth)
+- [Cloudflare Workers Git integration](https://developers.cloudflare.com/workers/ci-cd/builds/)
+- [Cloudflare runtime variables](https://developers.cloudflare.com/workers/configuration/environment-variables/)
+- [D1 provisioning](https://developers.cloudflare.com/changelog/post/2025-10-24-automatic-resource-provisioning/)
+- [Asset and engine credits](public/credits.txt)

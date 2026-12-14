@@ -1,0 +1,67 @@
+// Each deployment can provision a new database. Schema creation is idempotent.
+export const schema = `CREATE TABLE IF NOT EXISTS players (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  identity TEXT NOT NULL UNIQUE,
+  admin INTEGER NOT NULL DEFAULT 0,
+  handle TEXT UNIQUE COLLATE NOCASE,
+  rapid INTEGER,
+  blitz INTEGER,
+  bullet INTEGER,
+  daily INTEGER,
+  joined INTEGER,
+  synced INTEGER,
+  months TEXT DEFAULT '[]',
+  imported TEXT DEFAULT '[]',
+  nickname TEXT,
+  membership TEXT NOT NULL DEFAULT 'guest',
+  requested INTEGER,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  attempt_at INTEGER
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS club_admin ON players (admin) WHERE admin=1;
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS assignments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  notes TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  target INTEGER NOT NULL,
+  start INTEGER NOT NULL,
+  due INTEGER NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS games (
+  owner INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  handle TEXT NOT NULL COLLATE NOCASE,
+  game_id TEXT NOT NULL,
+  pgn TEXT NOT NULL,
+  opponent TEXT NOT NULL,
+  color TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  clock TEXT NOT NULL,
+  rating INTEGER,
+  result TEXT NOT NULL,
+  ended INTEGER NOT NULL,
+  PRIMARY KEY(owner,game_id)
+);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS player_games ON games(owner,ended DESC);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS invites (
+ id INTEGER PRIMARY KEY CHECK (id=1),
+ digest TEXT NOT NULL,
+ expires INTEGER NOT NULL
+);
+`
+let ready: Promise<unknown> | null = null
+export async function initialize(db: D1Database) {
+  if (!ready)
+    ready = db
+      .batch(schema.split('--> statement-breakpoint').map((s) => db.prepare(s.trim())))
+      .catch((e) => {
+        ready = null
+        throw e
+      })
+  await ready
+}

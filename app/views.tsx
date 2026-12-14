@@ -1,0 +1,533 @@
+import { useState, type ReactNode } from 'react'
+import {
+  Trophy,
+  ChartNoAxesCombined,
+  Clock3,
+  ClipboardCheck,
+  CalendarDays,
+  ChevronDown,
+  Info,
+  Swords,
+  ChevronRight,
+  Check,
+  CalendarClock,
+  ChessKnight,
+  ExternalLink,
+  Users,
+  RefreshCw,
+} from 'lucide-react'
+import {
+  modes,
+  label,
+  display,
+  standings,
+  type Task,
+  type Player,
+  type Filter,
+  type Game,
+  type Club,
+} from '../lib/club'
+export const shortDate = (time: number) =>
+  new Date(time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+export const localTime = (time: number) =>
+  new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+export const dateTime = (time: number) => shortDate(time) + ', ' + localTime(time)
+export const isoDay = (d: Date) =>
+  new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+export function Avatar({ player: p, size = 36 }: { player: Player; size?: number }) {
+  const color = ['#c4dfff', '#ffe7b4', '#ffd4ba', '#dcd2ff', '#bde9db', '#fed8ec'][p.id % 6]
+  return p.name ? (
+    <img
+      src={'/player-' + p.id + '.svg'}
+      style={{ width: size, height: size }}
+      className="avatar"
+      alt=""
+    />
+  ) : (
+    <span
+      className="avatar initials"
+      style={{ width: size, height: size, background: color, fontSize: size * 0.41 }}
+    >
+      {display(p).slice(0, 2).toUpperCase()}
+    </span>
+  )
+}
+export function Format({ value, onChange }: { value: Filter; onChange: (m: Filter) => void }) {
+  return (
+    <div className="with-select">
+      <select
+        aria-label="Game format"
+        value={value}
+        onChange={(e) => onChange(e.target.value as Filter)}
+      >
+        <option value="all">All formats</option>
+        {modes.map((m) => (
+          <option value={m} key={m}>
+            {label(m)}
+          </option>
+        ))}
+      </select>
+      <ChevronDown />
+    </div>
+  )
+}
+function Medal({ rank }: { rank: number }) {
+  if (rank > 3) return <span className="place">{rank}</span>
+  const [light, base, dark, ink] = [
+    ['#fff5ac', '#ffc442', '#d58c06', '#714106'],
+    ['#f5f7fc', '#d2dcea', '#98a9c0', '#444f67'],
+    ['#ffe2b8', '#f2ab78', '#c27545', '#713816'],
+  ][rank - 1]
+  return (
+    <svg className="medal" viewBox="0 0 34 38" aria-label={'Rank ' + rank} role="img">
+      <path fill={dark} d="M7 2h7l6 10-6 4zM27 2h-7l-6 10 6 4z" />
+      <path fill={base} d="M10 2h3l6 10-2 2zM24 2h-3l-6 10 2 2z" />
+      <circle cx="17" cy="22" r="13" fill={base} stroke={dark} strokeWidth="1.3" />
+      <path d="M5 22a12 12 0 0 1 23-5" fill="none" stroke={light} strokeWidth="2" />
+      <circle cx="17" cy="22" r="9.8" fill="none" stroke={dark} strokeWidth="1" />
+      <text x="17" y="27" textAnchor="middle" fill={ink} fontSize="14" fontWeight="800">
+        {rank}
+      </text>
+    </svg>
+  )
+}
+export function Ranking({
+  club,
+  open,
+  all,
+  filter,
+  setFilter,
+  busy,
+  sync,
+}: {
+  club: Club
+  open: (id: number) => void
+  all?: () => void
+  filter: Filter
+  setFilter: (m: Filter) => void
+  busy: boolean
+  sync?: (id: number) => void
+}) {
+  const rows = standings(club.players, filter)
+  const show = all ? rows.slice(0, 5) : rows
+  if (all && rows.some((r) => r.p.id === club.self) && !show.some((r) => r.p.id === club.self))
+    show.push(rows.find((r) => r.p.id === club.self)!)
+  return (
+    <section className={'panel ranking ' + (all ? 'compact' : 'full')}>
+      <div className="panelTop">
+        {all ? (
+          <>
+            <h2>
+              <Trophy className="cup" />
+              Leaderboard
+            </h2>
+            <button className="link" onClick={all}>
+              View all
+            </button>
+          </>
+        ) : (
+          <>
+            <h2>
+              <Users className="blue" />
+              {rows.length} {rows.length === 1 ? 'member' : 'members'}
+            </h2>
+            <Format value={filter} onChange={setFilter} />
+          </>
+        )}
+      </div>
+      <div className="rankRow tableHead">
+        <span>Rank</span>
+        <span>Member</span>
+        <span>Club wins</span>
+      </div>
+      {show.map(({ p, wins, rank }, i) => (
+        <div
+          key={p.id}
+          className={
+            'rankLine ' + (p.id === club.self ? 'mine' : '') + (all && i === 5 ? ' separate' : '')
+          }
+        >
+          <button className="rankRow" onClick={() => open(p.id)}>
+            <Medal rank={rank} />
+            <span className="person">
+              <Avatar player={p} />
+              <b>{display(p)}</b>
+              {p.id === club.self && <small>You</small>}
+            </span>
+            <strong>{wins}</strong>
+          </button>
+        </div>
+      ))}
+      {!show.length && (
+        <div className="empty">Members appear here once they link a Chess.com profile.</div>
+      )}
+      <div className="rankNote">
+        <Info />
+        {all
+          ? 'Only games between club members count.'
+          : 'A win counts once if both players were connected when the game ended. Ties share a rank. Ratings have no effect.'}
+      </div>
+      {sync && (
+        <button className="link refreshTeam" disabled={busy} onClick={() => sync(0)}>
+          <RefreshCw />
+          Sync club games
+        </button>
+      )}
+    </section>
+  )
+}
+export function GameList({
+  title = 'Recent games',
+  games,
+  players,
+  analyze,
+  profile,
+  action,
+  footer,
+}: {
+  title?: string
+  games: Game[]
+  players: Player[]
+  analyze?: (g: Game) => void
+  profile: (id: number) => void
+  action?: ReactNode
+  footer?: ReactNode
+}) {
+  return (
+    <section className={analyze ? 'panel games' : 'panel games guestGames'}>
+      <div className="panelTop">
+        <h2>
+          <Swords className="blue" />
+          {title}
+        </h2>
+        {action}
+      </div>
+      <div className="gameRow tableHead">
+        <span>Opponent</span>
+        <span>Result</span>
+        <span>Format</span>
+        <span>Date</span>
+        <span />
+      </div>
+      {!games.length && (
+        <div className="empty">
+          {analyze
+            ? 'Completed games will appear here after a Chess.com sync.'
+            : 'No games between club members yet.'}
+        </div>
+      )}
+      {games.map((g) => {
+        const other = players.find((p) => p.handle?.toLowerCase() === g.opponent.toLowerCase())
+        return (
+          <div className="gameRow" key={g.game_id}>
+            {other ? (
+              <button className="person" onClick={() => profile(other.id)}>
+                <Avatar player={other} size={34} />
+                <b>{display(other)}</b>
+              </button>
+            ) : (
+              <span className="person">
+                <span className="avatar initials">
+                  <ChessKnight />
+                </span>
+                <b>{g.opponent}</b>
+              </span>
+            )}
+            <span className={'result ' + g.result}>{g.result}</span>
+            <span className="gameFormat" title={g.clock}>
+              <Clock3 />
+              {label(g.mode)}
+            </span>
+            <time title={new Date(g.ended).toLocaleString()}>{shortDate(g.ended)}</time>
+            {analyze && (
+              <button
+                className="analyze"
+                aria-label={'Analyze game against ' + g.opponent}
+                disabled={!g.pgn}
+                title={g.pgn ? 'Analyze game' : 'No PGN available'}
+                onClick={() => analyze(g)}
+              >
+                <ChartNoAxesCombined />
+                <span>Analyze</span>
+              </button>
+            )}
+          </div>
+        )
+      })}
+      {footer}
+    </section>
+  )
+}
+export function Progress({ count, target }: { count: number; target: number }) {
+  const pct = Math.min(100, Math.floor((count / target) * 100))
+  return (
+    <div className="progress">
+      <div>
+        <span>
+          <strong>{count}</strong> / {target} games
+        </span>
+        <b>
+          {pct === 100 ? (
+            <>
+              <Check />
+              Complete
+            </>
+          ) : (
+            pct + '%'
+          )}
+        </b>
+      </div>
+      <div
+        className="track"
+        role="progressbar"
+        aria-label="Games completed"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div style={{ width: pct + '%' }} />
+      </div>
+    </div>
+  )
+}
+export function Feature({
+  club,
+  task,
+  details,
+  create,
+  link,
+  review,
+}: {
+  club: Club
+  task?: Task
+  details: () => void
+  create: () => void
+  link: () => void
+  review: () => void
+}) {
+  const p = club.players.find((p) => p.id === club.self)!
+  const done = task && (task.counts[p.id] || 0) >= task.target
+  return (
+    <section className="feature">
+      <div className="art">
+        <img src="/knight.png" alt="" />
+      </div>
+      <div className="featureContent">
+        {task ? (
+          <>
+            <h2>{task.title}</h2>
+            <div className="due">
+              <CalendarDays />
+              Due{' '}
+              {new Date(task.due).toLocaleDateString('en-US', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              })}
+            </div>
+            <Progress count={task.counts[p.id] || 0} target={task.target} />
+            <button className="primary" onClick={details}>
+              <ClipboardCheck />
+              {done ? 'Review assignment' : 'View assignment'}
+            </button>
+          </>
+        ) : (
+          <>
+            <h2>
+              {p.admin
+                ? 'Set a club assignment'
+                : !p.handle
+                  ? 'Join the leaderboard'
+                  : 'You’re caught up'}
+            </h2>
+            <p>
+              {p.admin
+                ? 'Give every member a game target and a due date.'
+                : !p.handle
+                  ? 'Connect your Chess.com username to track your games.'
+                  : 'No assignments are due. Review a game while you wait.'}
+            </p>
+            <button className="primary" onClick={p.admin ? create : p.handle ? review : link}>
+              {p.admin ? 'Create assignment' : p.handle ? 'Open analysis' : 'Connect Chess.com'}
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+export function AnalysisTile({ open }: { open: () => void }) {
+  const pieces = [
+    'rook black',
+    'knight black',
+    'bishop black',
+    'queen black',
+    'pawn black',
+    'pawn black',
+    '',
+    'pawn black',
+    '',
+    '',
+    'pawn black',
+    '',
+    '',
+    'bishop white',
+    '',
+    '',
+    'pawn white',
+    '',
+    'pawn white',
+    'pawn white',
+  ]
+  return (
+    <button className="tile" onClick={open}>
+      <span className="miniBoard cg-wrap" aria-hidden>
+        {pieces.map((p, i) => (
+          <span className={'board-piece ' + p} key={i} />
+        ))}
+      </span>
+      <span>
+        <strong>Game analysis</strong>
+        <span>Review with Stockfish</span>
+        <b>
+          Open board
+          <ChevronRight />
+        </b>
+      </span>
+    </button>
+  )
+}
+export function TaskList({ club, open }: { club: Club; open: (t: Task) => void }) {
+  const [past, toggle] = useState(false)
+  const tasks = club.tasks
+    .filter((t) => t.due < Date.now() === past)
+    .sort((a, b) => (a.due - b.due) * (past ? -1 : 1))
+  return (
+    <section className="panel taskList">
+      <div className="tabbar">
+        {['Active', 'Past'].map((s, i) => (
+          <button className={past === !!i ? 'selected' : ''} key={s} onClick={() => toggle(!!i)}>
+            {s}
+          </button>
+        ))}
+      </div>
+      {tasks.map((t) => (
+        <button key={t.id} className="taskRow" onClick={() => open(t)}>
+          <div>
+            <strong>{t.title}</strong>
+            <span>
+              <CalendarClock />
+              {past ? 'Ended' : 'Due'} {dateTime(t.due)} · {label(t.mode)}
+            </span>
+          </div>
+          <Progress count={t.counts[club.self] || 0} target={t.target} />
+          <ChevronRight />
+        </button>
+      ))}
+      {tasks.length === 0 && (
+        <div className="empty">
+          {past
+            ? 'Past assignments appear here after the deadline.'
+            : 'There are no active assignments.'}
+        </div>
+      )}
+    </section>
+  )
+}
+export function TaskDetails({
+  task,
+  club,
+  edit,
+  remove,
+  open,
+  connect,
+  sync,
+  busy,
+}: {
+  task: Task
+  club: Club
+  edit: () => void
+  remove: () => void
+  open: (id: number) => void
+  connect: () => void
+  sync: () => void
+  busy: boolean
+}) {
+  const p = club.players.find((p) => p.id === club.self)!
+  const count = task.counts[p.id] || 0
+  return (
+    <>
+      <div className="pageHeading">
+        <h1>{task.title}</h1>
+        {p.admin && !club.sample && (
+          <div className="actions">
+            <button className="outline danger" onClick={remove}>
+              Delete
+            </button>
+            <button className="primary" onClick={edit}>
+              Edit assignment
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="detailGrid">
+        <div className="panel taskInfo">
+          <h2>
+            <ClipboardCheck className="blue" />
+            Your progress
+          </h2>
+          <Progress target={task.target} count={count} />
+          <p>
+            <b>Goal</b> · Play {task.target} {task.mode === 'all' ? '' : label(task.mode)}{' '}
+            {task.target === 1 ? 'game' : 'games'}
+          </p>
+          <p>
+            <b>Assigned</b> · {dateTime(task.start)}
+            <br />
+            <b>Due</b> · {dateTime(task.due)}
+          </p>
+          {task.notes && <p className="notes">{task.notes}</p>}
+          <p>
+            Games against any opponent count from the time you connect, within the assignment dates. Only
+            games between members affect the leaderboard.
+          </p>
+          <div className="actions">
+            {task.due > Date.now() && (
+              <a
+                className="primary"
+                href="https://www.chess.com/play/online"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Play on Chess.com
+                <ExternalLink />
+              </a>
+            )}
+            <button
+              className="outline"
+              disabled={busy}
+              onClick={!p.handle || club.sample ? connect : sync}
+            >
+              {!p.handle || club.sample ? 'Connect Chess.com' : 'Sync games'}
+            </button>
+          </div>
+        </div>
+        {p.admin && (
+          <section className="panel classList">
+            <h2>Member progress</h2>
+            {club.players.map((member) => (
+              <button className="row" key={member.id} onClick={() => open(member.id)}>
+                <Avatar player={member} />
+                <b>{display(member)}</b>
+                <span className="push">
+                  {task.counts[member.id] || 0} / {task.target}
+                </span>
+                {(task.counts[member.id] || 0) >= task.target && <Check className="green" />}
+              </button>
+            ))}
+          </section>
+        )}
+      </div>
+    </>
+  )
+}

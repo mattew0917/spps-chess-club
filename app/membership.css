@@ -1,0 +1,271 @@
+.authPage {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.authPage .navWrap,
+.guestHeader .navWrap {
+  min-height: 78px;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding-block: 12px;
+}
+.welcome {
+  width: min(1100px, 91%);
+  margin: auto;
+  padding: 48px 0;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 32px;
+}
+.welcomeArt {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(129deg, #e2edff 0%, #d8e7ff 40%, #bad2ff 100%);
+  padding: 42px;
+  min-height: 570px;
+}
+.welcomeArt h1 {
+  font-size: 2.625rem;
+  color: #0a295e;
+}
+.welcomeArt p {
+  color: #304f79;
+  font-size: 1.125rem;
+  margin-top: 15px;
+  max-width: 36ch;
+  line-height: 1.55;
+}
+.welcomeArt img {
+  position: absolute;
+  width: 93%;
+  right: 0;
+  bottom: 0;
+  max-height: 63%;
+  object-fit: cover;
+  object-position: top;
+}
+.loginPanel {
+  padding: clamp(24px, 4vw, 50px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.loginPanel h2 {
+  font-size: 1.875rem;
+}
+.loginPanel p,
+.joinPanel p {
+  color: var(--muted);
+  margin: 12px 0 20px;
+  overflow-wrap: anywhere;
+}
+.loginPanel label,
+.joinPanel label {
+  display: block;
+  margin: 17px 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.loginPanel input,
+.joinPanel input {
+  margin-top: 7px;
+  min-height: 46px;
+}
+.loginPanel .primary,
+.joinPanel .wide {
+  min-height: 47px;
+}
+.loginPanel .forgot {
+  display: flex;
+  margin: -11px 0 16px auto;
+}
+.accountSwitch {
+  text-align: center;
+  color: var(--muted);
+  margin-top: 20px;
+  font-size: 0.9375rem;
+}
+.verify > svg {
+  width: 38px;
+  height: 38px;
+  margin-bottom: 18px;
+}
+.verify .link {
+  margin-top: 15px;
+}
+.setupWarning {
+  padding: 14px;
+  background: #fff3cc;
+  color: #714f05;
+  font-size: 0.875rem;
+  border-radius: 10px;
+  margin-top: 22px;
+}
+.loginPanel .error,
+.joinPanel .error {
+  color: #a5233a;
+}
+.loginPanel .green {
+  color: #086642;
+}
+.authFooter {
+  width: min(1100px, 91%);
+  margin-inline: auto;
+}
+.guestLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(295px, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+.guestTitle {
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-weight: 650;
+  font-size: 0.875rem;
+  color: var(--navy);
+  background: var(--sky);
+}
+.joinPanel {
+  padding: var(--pad);
+}
+.joinPanel input {
+  letter-spacing: 0.03em;
+}
+.publicProfile {
+  padding: var(--pad);
+  margin-bottom: 18px;
+}
+.publicProfile p {
+  color: var(--muted);
+  margin-top: 3px;
+}
+.publicProfile .ratingLine {
+  margin: 16px 0 0;
+}
+.guestGames .gameRow {
+  grid-template-columns: 1.65fr 0.7fr 0.8fr 0.65fr;
+}
+.guestGames .gameRow > :last-child:empty {
+  display: none;
+}
+.guestGames .gameRow time {
+  display: block;
+}
+.rosterRow,
+.inviteCode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rosterRow {
+  padding: 18px var(--pad);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.rosterRow small {
+  display: block;
+  color: var(--muted);
+}
+.inviteCode {
+  border-radius: 11px;
+  padding: 12px;
+  background: var(--sky);
+}
+.inviteCode code {
+  font-size: 1rem;
+  color: var(--navy);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 870px) {
+  .welcome {
+    grid-template-columns: 1fr;
+    max-width: 560px;
+    gap: 20px;
+    padding-block: 30px;
+  }
+  .welcomeArt {
+    min-height: 205px;
+    padding: 26px;
+  }
+  .welcomeArt div {
+    max-width: 57%;
+  }
+  .welcomeArt h1 {
+    font-size: 1.7rem;
+  }
+  .welcomeArt p {
+    font-size: 0.95rem;
+    margin-top: 8px;
+  }
+  .welcomeArt img {
+    width: 51%;
+    right: -6%;
+    max-height: 93%;
+  }
+  .guestLayout {
+    grid-template-columns: 1fr;
+  }
+  .guestGames .gameRow {
+    grid-template-columns: 1fr 58px 70px 65px;
+  }
+  .guestGames .gameRow > :nth-child(4) {
+    display: block;
+  }
+}
+@media (max-width: 510px) {
+  .authPage .navWrap,
+  .guestHeader .navWrap {
+    min-height: 66px;
+  }
+  .authPage .brand,
+  .guestHeader .brand {
+    font-size: 1rem;
+  }
+  .guestTitle,
+  .guestHeader .link svg {
+    display: none;
+  }
+  .welcome {
+    padding-block: 20px;
+  }
+  .welcomeArt {
+    padding: 20px;
+    min-height: 151px;
+  }
+  .welcomeArt h1 {
+    font-size: 1.6rem;
+  }
+  .welcomeArt img {
+    width: 61%;
+    right: -9%;
+  }
+  .welcomeArt p {
+    display: none;
+  }
+  .guestGames .gameRow {
+    grid-template-columns: 1fr 52px 52px;
+  }
+  .guestGames .gameRow > :nth-child(4) {
+    display: none;
+  }
+  .guestLayout .rankRow {
+    gap: 7px;
+  }
+  .loginPanel h2 {
+    font-size: 1.5rem;
+  }
+}
+.transfer {
+  margin-top: 24px;
+}
+.transfer .fileLabel {
+  display: inline-flex;
+  margin: 0;
+  cursor: pointer;
+}

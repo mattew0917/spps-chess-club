@@ -1,0 +1,75 @@
+export const modes = ['rapid', 'blitz', 'bullet', 'daily'] as const
+export type Mode = (typeof modes)[number]
+export type Filter = Mode | 'all'
+export type Player = {
+  id: number
+  handle: string | null
+  admin: number
+  synced: number | null
+  wins: Partial<Record<Mode, number>>
+  name?: string
+  nickname?: string | null
+  older: boolean
+  joined?: number
+} & Partial<Record<Mode, number | null>>
+export type Game = {
+  game_id: string
+  opponent: string
+  rating: number | null
+  color: 'white' | 'black'
+  mode: Mode
+  clock: string
+  result: 'Win' | 'Loss' | 'Draw'
+  ended: number
+  pgn: string
+  club?: number
+}
+export type Task = {
+  id: number
+  title: string
+  notes: string
+  mode: Filter
+  target: number
+  start: number
+  due: number
+  counts: Record<number, number>
+}
+export type Club = {
+  management?: RosterRecord[]
+  guest?: boolean
+  code?: string
+  inviteExpires?: number
+  self: number
+  players: Player[]
+  tasks: Task[]
+  games: Game[]
+  sample: boolean
+  more: boolean
+}
+export const label = (mode: Filter) =>
+  mode === 'all' ? 'All formats' : mode.charAt(0).toUpperCase() + mode.slice(1)
+export const display = (p: Player) =>
+  p.name || p.nickname || p.handle || (p.admin ? 'Club admin' : 'Member ' + p.id)
+export function score(p: Player, filter: Filter = 'all') {
+  return (filter === 'all' ? [...modes] : [filter]).reduce<number>((a, b) => a + (p.wins[b] || 0), 0)
+}
+export function standings(players: Player[], filter: Filter = 'all') {
+  let rank = 0,
+    last = -1
+  return players
+    .filter((p) => p.handle)
+    .sort((a, b) => score(b, filter) - score(a, filter) || display(a).localeCompare(display(b)))
+    .map((p, i) => {
+      const wins = score(p, filter)
+      if (last !== wins) rank = i + 1
+      last = wins
+      return { p, wins, rank }
+    })
+}
+
+export type RosterRecord = {
+  id: number
+  handle: string | null
+  requested: number
+  membership: 'active' | 'suspended'
+}

@@ -1,0 +1,5 @@
+The SPPS emblem is supplied by SPPS Chess Club.
+The chess illustration was made for this website with OpenAI ImageGen.
+Chess pieces by Cburnett via Chessground https://github.com/lichess-org/chessground/blob/master/assets/chessground.cburnett.css (GPL).
+Stockfish.js 18 Lite Single by Nathan Rugg, Chess.com, the Stockfish authors and contributors. GPLv3. Unmodified engine source and build instructions at https://github.com/nmrugg/stockfish.js/tree/v18.0.8 and https://github.com/nmrugg/stockfish.js. See /engine/Copying.txt.
+Manrope and Public Sans are distributed under the SIL Open Font License. See /manrope-license.txt and /public-sans-license.txt.
