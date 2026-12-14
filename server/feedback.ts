@@ -23,10 +23,13 @@ function mask(address: string) {
 
 // A successful response confirms submission to Resend. Gmail can still delay or filter it.
 async function submitEmail(config: Delivery, key: string, subject: string, text: string) {
+  const signal = AbortSignal.timeout(9000)
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(9000),
+    // This Worker's compatibility date supports manual redirects. Never forward
+    // the API key or private feedback to a redirect target.
+    redirect: 'manual',
+    signal,
     headers: {
       Authorization: 'Bearer ' + config.key,
       'Content-Type': 'application/json',
@@ -39,8 +42,16 @@ async function submitEmail(config: Delivery, key: string, subject: string, text:
       text,
     }),
   }).catch(() => {
-    throw new ClubError('No response from Resend. Check the Resend log before trying again.')
+    throw new ClubError(
+      signal.aborted
+        ? 'Resend timed out. Check its request logs before retrying to avoid a duplicate.'
+        : 'The Worker could not reach Resend. Check its request logs before retrying.',
+    )
   })
+  if (response.status >= 300 && response.status < 400)
+    throw new ClubError(
+      'Resend returned an unexpected redirect. The Worker stopped without following it.',
+    )
   const data = await response.json<{ id?: string; name?: string; message?: string }>().catch(() => null)
   if (response.ok && typeof data?.id === 'string' && data.id.length > 0) return data.id
   if (response.status === 429)

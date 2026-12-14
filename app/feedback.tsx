@@ -144,9 +144,7 @@ export function FeedbackInbox({ request }: { request: Call }) {
     try {
       const { emailed } = await request<Receipt>({ action: 'retry-feedback', id })
       if (!emailed)
-        warn(
-          'Email was not accepted. Check the sending key, sender and admin address in Cloudflare, then retry.',
-        )
+        warn('Email delivery is unconfirmed. Check Resend’s request logs before trying again.')
       else
         set(
           (prev) =>
@@ -195,7 +193,7 @@ export function FeedbackInbox({ request }: { request: Call }) {
             </div>
           )}
           <p>
-            Acceptance confirms submission. Check{' '}
+            The test and club feedback use the same email settings. Check{' '}
             <a className="link" target="_blank" rel="noreferrer" href="https://resend.com/emails">
               Resend emails
             </a>{' '}

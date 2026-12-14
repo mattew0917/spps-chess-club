@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "npm run build && wrangler dev",
     "build": "tsc --noEmit && vite build",
-    "test": "node --experimental-strip-types tests/club.mjs && node tests/drag.mjs && node --experimental-strip-types tests/openings.mjs",
+    "test": "node --experimental-strip-types tests/club.mjs && node tests/drag.mjs && node --experimental-strip-types tests/openings.mjs && node tests/mail-worker.mjs",
     "deploy": "wrangler deploy",
     "check:worker": "wrangler deploy --dry-run --outdir .worker-dist",
     "format": "prettier --write --single-quote --no-semi --print-width 105 app/*.tsx app/globals.css lib/*.ts server/*.ts tests/*.mjs",
@@ -30,6 +30,8 @@
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "esbuild": "0.27.3",
+    "miniflare": "4.20260515.0",
     "prettier": "3.6.2",
     "typescript": "5.9.3",
     "vite": "8.0.13",
