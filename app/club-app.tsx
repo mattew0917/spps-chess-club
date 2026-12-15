@@ -110,7 +110,9 @@ export default function ClubApp() {
     [historyError, hError] = useState(''),
     [loading, wait] = useState(false)
   const [page, more] = useState(20),
-    [position, review] = useState<(Pick<Game, 'pgn' | 'color'> & { study?: boolean }) | null>(null),
+    [position, review] = useState<
+      (Pick<Game, 'pgn' | 'color'> & { study?: boolean; eventId?: number }) | null
+    >(null),
     [version, refresh] = useState(0)
   const [seen, mark] = useState(0)
   const [area, param] = route.split('/'),
@@ -343,6 +345,7 @@ export default function ClubApp() {
         request={request}
         page={param}
         onResults={() => refreshRatings.current()}
+        analyze={(pgn, eventId) => analyze({ pgn, color: 'white', eventId })}
       />
     </Suspense>
   )
@@ -470,7 +473,7 @@ export default function ClubApp() {
         </div>
       </ClubHeader>
       <main className="wrap">
-        {area !== 'dashboard' && (
+        {area !== 'dashboard' && !(area === 'analysis' && position?.eventId) && (
           <div className="crumb">
             <button
               className="link subdued"

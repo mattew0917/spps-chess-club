@@ -10,7 +10,7 @@ import {
   type Task,
 } from '../lib/club.ts'
 import { ratingSQL, tournamentRatings } from './elo.ts'
-import { tournamentApi } from './tournaments.ts'
+import { tournamentApi, readNotation } from './tournaments.ts'
 import { openings } from '../lib/openings.ts'
 import { testEmail, sendFeedback, feedbackInbox, retryEmail, type MailConfig } from './feedback.ts'
 import { ClubError, readPublic, summary, parseGames, monthOf } from '../lib/chesscom.ts'
@@ -350,6 +350,8 @@ export async function clubApi(
       }
     }
     if ((!post && url.searchParams.has('tournaments')) || (post && b.action === 'tournament')) {
+      if (!post && url.searchParams.has('record'))
+        return await readNotation(db, isAdmin, url.searchParams)
       return await tournamentApi(
         db,
         { identity, id: current?.id || 0, guest, admin: isAdmin },

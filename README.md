@@ -10,7 +10,8 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 | Browse openings, replay variations and use the Stockfish analysis board | Yes | Yes | Yes |
 | View About Us | Yes | Yes | Yes |
 | Edit About Us | — | — | Yes |
-| View tournament brackets and history | Yes | Yes | Yes |
+| View tournament brackets, history and archived PGNs | Yes | Yes | Yes |
+| Upload, replace or remove a game PGN | — | — | Yes |
 | Enter a tournament during open signups | If enabled | Yes | Yes |
 | Create tournaments, manage signups, draw brackets and change results | — | — | Yes |
 | Delete a completed or cancelled tournament from History | — | — | Yes |
@@ -100,16 +101,25 @@ Open **Tournaments** (on mobile, **Tournaments → Current tournaments**). As ad
 
 - For an immediate draw, choose **Select members and draw now**, pick 2–64 members and choose **Draw bracket**.
 - For registration, choose **Open signups**. You can preselect members and optionally enable **Allow guests to sign up** for this event. Guests use a tournament alias. Registration gives them no other member permissions. The admin can remove entrants and draw the bracket when everyone is ready.
-- Draws use random single elimination with automatic first-round byes. After each game, select the match, choose its winner and save. The final sends the tournament to **History**. Cancelled events also stay there.
-- To correct a result, open the bracket, including from **History**, and select the match again. Clearing or changing its winner clears dependent results. An unfinished final moves the event back to **Current**.
+- Choose **Games per pairing** for each round. Each stage supports 1–15 games and defaults to one. With open signups only the rounds needed for the final roster apply. Existing brackets keep one game per pairing.
+- Single elimination uses random pairings and automatic first-round byes. Select a pairing, choose the winner or a draw, then **Save result**. A win earns one point and a draw earns half. A series ends once the opponent cannot catch up. If the scores are tied after the scheduled games, play tiebreak games until a winner emerges.
+- To correct a result, open the pairing from **Current** or **History** and select the game. Clearing a result removes subsequent games in that pairing. Changing who advances clears dependent results and attached PGNs. Reopening the final returns the tournament to **Current**.
 - The owner and admins can remove a completed or cancelled event from **Tournaments → History**. Choose the trash icon beside the event or **Delete** on its page. Check the name and confirm **Delete permanently**. This removes the tournament, registrations, bracket and results for everyone. It preserves imported Chess.com games and recalculates club Elo without that tournament.
+
+### Tournament game records
+
+Admins can select **Upload PGN** when entering the result or later in **History**. Pick one standard game file up to 64 KB or paste its moves. Confirm who played White and the result before saving. Uploading or removing notation by itself leaves the scores intact. To correct a conflicting game outcome, replace or remove its PGN too.
+
+Only legal main-line moves and the starting position are saved from the file. The system generates fresh headers from the selected players and result. It discards original headers, variations and comments. A tournament can hold up to 1.65 million characters of combined bracket and notation data. The Worker retrieves individual game records on demand. Singles and best-of series share the same bracket format.
+
+From **Tournaments → History**, select a pairing and a game. Signed-in guests and members can copy or download the PGN and choose **Analyze game**. During play, only admins can open uploaded records. Deleting a tournament removes every attached PGN.
 
 ### Tournament Elo
 
 The leaderboard uses the results saved by admins in completed club brackets. Each player starts at 1200 and earns a rank after a match against another member in a completed tournament. Admins count as members. A guest entry remains unrated even if that person later joins the club. Byes, unfinished and cancelled tournaments, friendlies and all Chess.com imports are excluded.
 
-- After the final, the server replays completed tournaments in finish order, breaking timestamp ties by event ID. Within each bracket it scores the rounds in order. The winner gains and the loser gives up the same rounded number of points, using standard Elo with K = 32. Equally rated opponents exchange 16 points.
-- **All formats** ranks players across every tournament format. A format filter shows a separate Elo calculated from that format alone. Players with equal Elo share a rank. **Last change** shows the latest individual rated match.
+- After the final, the server replays completed tournaments in finish order, breaking timestamp ties by event ID. Within each bracket it rates every game in round and game order, including draws and tiebreaks. Standard Elo uses K = 32, with scores of 1, ½ or 0 for a win, draw or loss. Against an equal opponent a win earns 16 points. A draw between unequal players rewards the lower-rated player. Each transfer is rounded to whole points.
+- **All formats** ranks players across every tournament format. A format filter shows a separate Elo calculated from that format alone. Players with equal Elo share a rank. **Last change** shows the latest individual rated game.
 - Corrections and deletions recalculate the affected ratings from the saved brackets. Reopening a finished tournament temporarily excludes every match in it. Its results count again when the final is recorded.
 - Ratings follow the club account. Connecting, changing or disconnecting a Chess.com handle does not change club Elo.
 
@@ -122,6 +132,10 @@ An open tab checks for club changes about every 15 seconds while visible and whe
 Open the avatar menu, then **My profile → Edit profile**. The optional display name, about text, chess avatar and favorite opening are visible to active members. Clearing the display name restores the Chess.com username or member label. Edits leave results and permissions unchanged.
 
 Choose **Openings** to browse 24 guides. Each guide stops at the defining position of the opening. Choose **Browse** under its board for named continuations. Search for an opening, variation, ECO code or sequence such as **1. e4 c5**. Select a move to replay it, use the arrow keys with the board focused, or flip the board. For a variation, the notes describe the parent opening. Guests and members can select **Analyze position** to continue from the displayed move with Stockfish.
+
+On **Analysis**, play a different legal move to create a branch. Click any move to switch lines, use the arrow keys to step through the selected path or select **Main line** to return. **Try** plays the suggested move as a variation. **Copy PGN** includes your branches so they can be imported again. Local study changes never edit the tournament record.
+
+Stockfish evaluates the selected position and the previous move first. Move grades use a depth-11 search and the change in estimated winning chances. A separate live line searches to depth 15 and can disagree. Explanations use legal moves and the engine’s suggested continuation. These are club estimates and can miss tactics.
 
 The speaker button beside **Flip** controls move sounds on both the opening replay and the analysis board. Sounds start enabled and the browser remembers your choice. The site synthesizes the sounds locally using Web Audio.
 

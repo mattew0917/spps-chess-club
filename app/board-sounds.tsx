@@ -20,19 +20,24 @@ function renderSound(audio: AudioContext, effect: Effect) {
   const wave = buffer.getChannelData(0)
   function tap(delay: number, pitch: number, level: number) {
     const offset = Math.round(delay * rate)
-    let noise = 0
+    // A dry, low wooden knock with a very short bright contact transient.
+    let low = 0,
+      middle = 0,
+      seed = 78423
     for (let i = 0; i < rate * 0.11; i++) {
       const t = i / rate
-      const phase = 2 * Math.PI * pitch * t
-      noise = 0.55 * noise + 0.45 * (2 * Math.random() - 1)
-      wave[offset + i] +=
-        level *
-        Math.min(1, t * 3500) *
-        (0.23 * Math.sin(phase * 248) * Math.exp(-67 * t) +
-          0.21 * Math.sin(phase * 584) * Math.exp(-99 * t) +
-          0.17 * Math.sin(phase * 1075) * Math.exp(-157 * t) +
-          0.13 * Math.sin(phase * 1912) * Math.exp(-220 * t) +
-          0.43 * noise * Math.exp(-285 * t))
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      const noise = seed / 2147483648 - 1
+      low += (noise - low) * (1 - Math.exp(-4200 / rate))
+      middle += (noise - middle) * (1 - Math.exp(-15800 / rate))
+      const phase = 2 * Math.PI * pitch * (t + 0.00017 * (1 - Math.exp(-260 * t)))
+      const wood =
+        0.37 * Math.sin(phase * 196) * Math.exp(-53 * t) +
+        0.26 * Math.sin(phase * 401 + 0.3) * Math.exp(-79 * t) +
+        0.18 * Math.sin(phase * 788) * Math.exp(-115 * t) +
+        0.09 * Math.sin(phase * 1470) * Math.exp(-185 * t)
+      const contact = 1.04 * (middle - low) * Math.exp(-267 * t) + 0.55 * low * Math.exp(-85 * t)
+      wave[offset + i] += 0.78 * Math.tanh(level * Math.min(1, t * 7200) * (wood + contact))
     }
   }
   if (effect === 'capture') {
@@ -45,8 +50,7 @@ function renderSound(audio: AudioContext, effect: Effect) {
     tap(0, 1.28, 1)
     tap(0.044, 1.83, 0.54)
   } else {
-    tap(0, 1, 0.88)
-    tap(0.012, 1.19, 0.21)
+    tap(0, 1, 1.08)
   }
   return buffer
 }

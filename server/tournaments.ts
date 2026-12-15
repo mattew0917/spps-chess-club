@@ -2,11 +2,15 @@ import { modes } from '../lib/club.ts'
 import {
   bracket,
   drawSlots,
-  downstream,
+  results,
+  revised,
+  maxSeries,
+  roundCount,
   maxPlayers,
   type Tournament,
   type Draw,
 } from '../lib/tournaments.ts'
+import { parseRecord, resultCode, gameNotation } from '../lib/notation.ts'
 import { ClubError } from '../lib/chesscom.ts'
 
 type Row = Omit<Tournament, keyof Draw | 'guests'> & { data: string; guests: number }
@@ -22,11 +26,39 @@ function clean(value: unknown, limit: number) {
     ? value.trim()
     : ''
 }
+type Archive = Record<string, { start: string; body: string }>
 function unpack({ data, guests, ...row }: Row): Tournament {
-  return { ...row, guests: !!guests, ...JSON.parse(data) }
+  const { notation, ...draw } = JSON.parse(data)
+  return { ...row, guests: !!guests, ...draw }
 }
-function pack({ entrants, slots, winners }: Draw) {
-  return JSON.stringify({ entrants, slots, winners })
+function pack({ entrants, slots, winners, lengths, scores, records }: Draw, notation?: Archive) {
+  const data = JSON.stringify({ entrants, slots, winners, lengths, scores, records, notation })
+  check(
+    data.length <= 1650000,
+    'This tournament has reached the PGN storage limit. Shorten the game or remove an older PGN.',
+  )
+  return data
+}
+
+export async function readNotation(db: D1Database, admin: boolean, params: URLSearchParams) {
+  const ref = params.get('record') || ''
+  check(/^\d+-\d+\.\d+$/.test(ref), 'Choose a game in the bracket.')
+  const row = await db
+    .prepare('SELECT * FROM tournaments WHERE id=?')
+    .bind(Number(params.get('tournaments')))
+    .first<Row>()
+  check(row, 'Tournament not found.')
+  if (!admin && row.status !== 'finished' && row.status !== 'cancelled') return denied()
+  if (row.version !== Number(params.get('version'))) return conflict()
+  const draw = unpack(row)
+  const [key, index] = ref.split('.')
+  const match = bracket(draw)
+    .flat()
+    .find((m) => m.key === key)
+  const white = draw.records?.[ref]
+  const record = JSON.parse(row.data).notation?.[ref]
+  check(match && white && record, 'No PGN is available for this game.')
+  return reply({ pgn: gameNotation(record, resultCode(results(draw, match)[Number(index)], white)) })
 }
 const reply = (value: unknown, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -56,7 +88,9 @@ export async function tournamentApi(
 ): Promise<Response> {
   if (!body) {
     const rows = await db
-      .prepare('SELECT * FROM tournaments ORDER BY COALESCE(finished,created) DESC,id DESC')
+      .prepare(
+        "SELECT id,title,mode,guests,status,created,finished,version,json_remove(data,'$.notation') AS data FROM tournaments ORDER BY COALESCE(finished,created) DESC,id DESC",
+      )
       .all<Row>()
     return reply({ viewer: viewer.id, tournaments: rows.results.map(unpack) })
   }
@@ -79,6 +113,15 @@ export async function tournamentApi(
       'Choose between 2 and ' + maxPlayers + ' different members or open signups.',
     )
     const draw: Draw = { entrants: selected.map((id) => ({ id })), slots: [], winners: {} }
+    if (body.lengths !== undefined) {
+      check(
+        Array.isArray(body.lengths) &&
+          body.lengths.length <= roundCount &&
+          body.lengths.every((n) => Number.isInteger(n) && n >= 1 && n <= maxSeries),
+        'Choose 1 to ' + maxSeries + ' games for each round.',
+      )
+      draw.lengths = body.lengths
+    }
     await checkRoster(db, draw)
     if (!open) draw.slots = drawSlots(draw.entrants)
     const row = await db
@@ -100,6 +143,7 @@ export async function tournamentApi(
   const row = await db.prepare('SELECT * FROM tournaments WHERE id=?').bind(id).first<Row>()
   check(row, 'Tournament not found.')
   const event = unpack(row)
+  const notation: Archive = JSON.parse(row.data).notation ?? {}
   if (!registration && event.version !== body.version) return conflict()
   if (op === 'delete') {
     check(
@@ -162,15 +206,67 @@ export async function tournamentApi(
     const rounds = bracket(event)
     const match = rounds.flat().find((m) => m.key === body.match)
     check(match && match.a && match.b, 'Both players must be known before recording a result.')
+    const old = results(event, match)
+    check(
+      body.index !== undefined || old.length < 2,
+      'Refresh the bracket and select an individual game.',
+    )
+    const i = body.index === undefined ? 0 : body.index
+    check(
+      typeof i === 'number' &&
+        Number.isSafeInteger(i) &&
+        i >= 0 &&
+        (i < old.length || (!match.winner && i === old.length)),
+      'Choose the next game or a recorded game.',
+    )
     const winner = body.winner
     check(
-      winner === null || winner === match.a || winner === match.b,
-      'Choose one of the players in this match.',
+      winner === null || winner === 0 || winner === match.a || winner === match.b,
+      'Choose the winner or a draw.',
     )
-    check(match.winner !== winner, 'The result has not changed.')
-    for (const affected of downstream(rounds, match.key)) delete event.winners[affected.key]
-    if (winner === null) delete event.winners[match.key]
-    else event.winners[match.key] = winner
+    const ref = match.key + '.' + i
+    check(
+      (winner !== null || i < old.length) && (winner !== old[i] || body.pgn !== undefined),
+      'The result has not changed.',
+    )
+    const next = revised(event, match, i, winner)
+    const records = (event.records ??= {})
+    const scores = (event.scores ??= {})
+    if (winner !== null && typeof body.pgn === 'string') {
+      const white = body.white
+      check(white === match.a || white === match.b, 'Choose who played White.')
+      let parsed
+      try {
+        parsed = parseRecord(body.pgn)
+      } catch (e) {
+        throw new ClubError((e as Error).message)
+      }
+      check(
+        !parsed.result || parsed.result === '*' || parsed.result === resultCode(winner, white),
+        'The result differs from the PGN. Check White and the game outcome.',
+      )
+      records[ref] = white
+      notation[ref] = { start: parsed.start, body: parsed.body }
+    } else if (body.pgn === null) {
+      delete records[ref]
+      delete notation[ref]
+    } else {
+      check(
+        !records[ref] || winner === null || old[i] === winner,
+        'Replace or remove the PGN before changing this result.',
+      )
+    }
+    for (const key of next.removed) {
+      delete records[key]
+      delete notation[key]
+    }
+    for (const affected of next.clear) {
+      delete event.winners[affected.key]
+      delete scores[affected.key]
+    }
+    scores[match.key] = next.games
+    if (next.winner === null) delete event.winners[match.key]
+    else event.winners[match.key] = next.winner
     const champion = bracket(event).at(-1)?.[0].winner
     event.status = champion ? 'finished' : 'live'
     event.finished = champion ? (event.finished ?? Date.now()) : null
@@ -184,7 +280,7 @@ export async function tournamentApi(
     .prepare(
       'UPDATE tournaments SET status=?,finished=?,data=?,version=version+1 WHERE id=? AND version=? RETURNING *',
     )
-    .bind(event.status, event.finished, pack(event), event.id, event.version)
+    .bind(event.status, event.finished, pack(event, notation), event.id, event.version)
     .first<Row>()
   if (!saved) return registration && retries ? tournamentApi(db, viewer, body, retries - 1) : conflict()
   return reply({ viewer: viewer.id, tournament: unpack(saved) })

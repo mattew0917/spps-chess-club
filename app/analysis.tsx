@@ -9,13 +9,28 @@ import {
   FlipVertical2,
   Upload,
   Plus,
-  RotateCcw,
+  GitBranch,
+  ArrowLeft,
+  Star,
+  Square as Only,
   Cpu,
   FileUp,
   Copy,
   Check,
 } from 'lucide-react'
 import type { Game } from '../lib/club'
+import { useStockfish } from './engine'
+import {
+  treeFor,
+  addMove,
+  pathFor,
+  sheet,
+  exportStudy,
+  assess,
+  explain,
+  grades,
+  type Grade,
+} from '../lib/review'
 import { playMove, playReplay, SoundToggle } from './board-sounds'
 const pieces: Record<string, string> = {
   p: 'pawn',
@@ -25,8 +40,30 @@ const pieces: Record<string, string> = {
   q: 'queen',
   k: 'king',
 }
-type Line = { start: string; moves: string[]; white: string; black: string }
-type Report = { fen: string; depth: number; score: string; variation: string[]; value: number }
+type Line = {
+  source: string
+  start: string
+  moves: string[]
+  white: string
+  black: string
+  result: string
+}
+function Mark({ grade }: { grade: Grade }) {
+  const [label, symbol] = grades[grade]
+  return (
+    <span className={'mark ' + grade} title={label} aria-label={label}>
+      {grade === 'best' ? (
+        <Star fill="currentColor" />
+      ) : grade === 'excellent' ? (
+        <Check />
+      ) : grade === 'forced' ? (
+        <Only />
+      ) : (
+        symbol
+      )}
+    </span>
+  )
+}
 function replay(l: Line, n: number) {
   const chess = new Chess(l.start)
   l.moves.slice(0, n).forEach((m) => chess.move(m))
@@ -40,108 +77,19 @@ export function loadLine(pgn: string): Line {
   }
   const h = c.getHeaders()
   return {
-    start: c.history({ verbose: true })[0]?.before || DEFAULT_POSITION,
+    source: pgn,
+    start: h.FEN ? new Chess(h.FEN).fen() : DEFAULT_POSITION,
     moves: c.history(),
+    result: h.Result || '*',
     white: h.White && h.White !== '?' ? h.White : 'White',
     black: h.Black && h.Black !== '?' ? h.Black : 'Black',
-  }
-}
-function useStockfish(fen: string, ended: boolean) {
-  const [report, update] = useState<Report | null>(null)
-  const [failed, fail] = useState(false),
-    [retry, reset] = useState(0)
-  const ask = useRef<((position: string) => void) | null>(null)
-  useEffect(() => {
-    let active = '',
-      queued = '',
-      ready = false,
-      closed = false,
-      worker: Worker
-    const start = () => {
-      if (!ready || active || !queued || closed) return
-      active = queued
-      queued = ''
-      worker.postMessage('position fen ' + active)
-      worker.postMessage('go depth 15')
-    }
-    try {
-      worker = new Worker('/engine/stockfish-18-lite-single.js')
-      worker.onerror = () => {
-        if (!closed) fail(true)
-      }
-      worker.onmessage = (e) => {
-        const msg = String(e.data)
-        if (msg === 'uciok') {
-          worker.postMessage('setoption name Hash value 16')
-          worker.postMessage('isready')
-        }
-        if (msg === 'readyok') {
-          ready = true
-          start()
-        }
-        if (msg.startsWith('bestmove')) {
-          active = ''
-          start()
-          return
-        }
-        if (!active || queued || !msg.startsWith('info depth')) return
-        const result = msg.match(/depth (\d+).*score (cp|mate) (-?\d+).* pv (.*)$/)
-        if (!result) return
-        const pos = new Chess(active)
-        const value = (pos.turn() === 'w' ? 1 : -1) * Number(result[3])
-        const mate = result[2] === 'mate'
-        const variation: string[] = []
-        for (const move of result[4].trim().split(/\s+/).slice(0, 6)) {
-          try {
-            variation.push(pos.move(move).san)
-          } catch {
-            break
-          }
-        }
-        if (variation.length)
-          update({
-            fen: active,
-            depth: Number(result[1]),
-            score: mate
-              ? (value > 0 ? 'M' : '−M') + Math.abs(value)
-              : (value > 0 ? '+' : '') + (value / 100).toFixed(2),
-            variation,
-            value: mate ? Math.sign(value) * 1500 : value,
-          })
-      }
-      worker.postMessage('uci')
-      ask.current = (position) => {
-        queued = position
-        if (active) worker.postMessage('stop')
-        else start()
-      }
-    } catch {
-      fail(true)
-    }
-    return () => {
-      closed = true
-      worker?.terminate()
-      ask.current = null
-    }
-  }, [retry])
-  useEffect(() => {
-    const timer = setTimeout(() => ask.current?.(ended ? '' : fen), 80)
-    return () => clearTimeout(timer)
-  }, [fen, ended, retry])
-  return {
-    report: report?.fen === fen ? report : null,
-    failed,
-    restart: () => {
-      fail(false)
-      reset((i) => i + 1)
-    },
   }
 }
 export default function Analysis({
   game,
   onHistory,
 }: {
-  game: (Pick<Game, 'pgn' | 'color'> & { study?: boolean }) | null
+  game: (Pick<Game, 'pgn' | 'color'> & { study?: boolean; eventId?: number }) | null
   onHistory?: () => void
 }) {
   const initial = useMemo(() => {
@@ -151,10 +99,18 @@ export default function Analysis({
       return null
     }
   }, [game])
-  const [line, setLine] = useState(initial || loadLine(''))
-  const [branch, change] = useState<Line | null>(null)
+  const [line, setLine] = useState(() => initial || loadLine(''))
+  const [tree, updateTree] = useState(() => treeFor(line.start, line.moves, line.source))
+  const [selected, select] = useState(0)
+  const path = useMemo(() => pathFor(tree, selected), [tree, selected])
+  const rows = useMemo(() => sheet(tree), [tree])
+  const branch = path.some((id) => id && tree[tree[id].parent].children[0] !== id)
   const [n, setN] = useState(
-    game?.study ? initial?.moves.length || 0 : Math.min(initial?.moves.length || 0, 14),
+    game?.eventId
+      ? 0
+      : game?.study
+        ? initial?.moves.length || 0
+        : Math.min(initial?.moves.length || 0, 14),
   )
   const [flip, rotate] = useState(game?.color === 'black')
   const [source, choose] = useState<Square | null>(null)
@@ -177,17 +133,46 @@ export default function Analysis({
     [copied, copy] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null),
     scroll = useRef<HTMLDivElement>(null)
-  const current = branch || line
+  const current = useMemo(
+    () => ({ ...line, moves: path.slice(1).map((id) => tree[id].san) }),
+    [line, path, tree],
+  )
+  const id = path[n]
   const chess = useMemo(() => replay(current, n), [current, n])
   const ended = chess.isGameOver(),
     turn = chess.turn() === 'w' ? 'White' : 'Black'
-  const { report, failed, restart } = useStockfish(chess.fen(), ended)
+  const { report, reports, failed, restart } = useStockfish(tree, id, ended)
+  const before = reports.get(tree[tree[id].parent].fen),
+    after = reports.get(tree[id].fen)
+  const feedback = useMemo(
+    () => (id && before && after ? explain(before, after, tree[id].san) : null),
+    [id, tree, before, after],
+  )
+  const completed = tree
+    .slice(1)
+    .filter((node) => reports.has(node.fen) && reports.has(tree[node.parent].fen)).length
+  function notation(target: number) {
+    const node = tree[target]
+    const a = reports.get(tree[node.parent].fen),
+      b = reports.get(node.fen)
+    const grade = target === id ? feedback?.grade : a && b ? assess(a, b, node.san) : undefined
+    return (
+      <button
+        className={target === id ? 'current' : ''}
+        aria-current={target === id ? 'step' : undefined}
+        onClick={() => jump(target)}
+      >
+        {node.san}
+        {grade && <Mark grade={grade} />}
+      </button>
+    )
+  }
   const squares = chess
     .board()
     .flat()
     .map((_, i) => ('abcdefgh'[i % 8] + (8 - Math.floor(i / 8))) as Square)
   if (flip) squares.reverse()
-  const last = chess.history({ verbose: true }).at(-1)
+  const last = useMemo(() => chess.history({ verbose: true }).at(-1), [chess])
   const legal = source ? chess.moves({ square: source, verbose: true }) : []
   function finishDrag() {
     gesture.current = null
@@ -248,10 +233,18 @@ export default function Analysis({
     }
     play(drag.from, squares[rank * 8 + file])
   }
-  function go(value: number, target = current) {
+  function jump(target: number) {
     finishDrag()
-    const next = Math.max(0, Math.min(value, target.moves.length))
-    if (target === current) playReplay(current.moves, n, next)
+    if (target !== id) playMove(tree[target].san)
+    select(target)
+    setN(tree[target].ply)
+    choose(null)
+    promote(null)
+  }
+  function go(value: number) {
+    finishDrag()
+    const next = Math.max(0, Math.min(value, current.moves.length))
+    playReplay(current.moves, n, next)
     setN(next)
     choose(null)
     promote(null)
@@ -273,7 +266,9 @@ export default function Analysis({
     window.addEventListener('keydown', key)
     const box = scroll.current,
       btn = box?.querySelector<HTMLElement>('.current')
-    if (box && btn) box.scrollTop = btn.offsetTop - box.clientHeight / 2 + 18
+    if (box && btn)
+      box.scrollTop +=
+        btn.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2 + 18
     return () => window.removeEventListener('keydown', key)
   }, [n, current, promotion])
   function play(from: Square, to: Square, piece?: string) {
@@ -284,8 +279,9 @@ export default function Analysis({
     }
     try {
       const next = new Chess(chess.fen()).move({ from, to, promotion: piece })
-      if (next.san !== current.moves[n])
-        change({ ...current, moves: [...current.moves.slice(0, n), next.san] })
+      const moved = addMove(tree, id, next)
+      updateTree(moved.tree)
+      select(moved.id)
       setN(n + 1)
       playMove(next.san)
     } catch {}
@@ -299,7 +295,8 @@ export default function Analysis({
   function replace(next: Line) {
     finishDrag()
     setLine(next)
-    change(null)
+    updateTree(treeFor(next.start, next.moves, next.source))
+    select(0)
     setN(0)
     choose(null)
     promote(null)
@@ -317,6 +314,12 @@ export default function Analysis({
     : report?.score || '…'
   return (
     <>
+      {game?.eventId && (
+        <a href={'#tournaments/' + game.eventId} className="link reviewBack">
+          <ArrowLeft />
+          Back to tournament
+        </a>
+      )}
       <div className="pageHeading">
         <h1>Analysis board</h1>
         <div className="actions">
@@ -384,6 +387,9 @@ export default function Analysis({
                 >
                   {i % 8 === 0 && <small className="rowNum">{s[1]}</small>}
                   {i >= 56 && <small className="colNum">{s[0]}</small>}
+                  {last?.to === s && feedback && dragged !== s && !source && (
+                    <Mark grade={feedback.grade} />
+                  )}
                   {piece && dragged !== s && (
                     <span className={'board-piece ' + pieces[piece.type] + ' ' + color} />
                   )}
@@ -473,41 +479,78 @@ export default function Analysis({
               </>
             )}
           </div>
-          <div className="panel moveSheet">
-            <div className="panelTop">
-              <h2>{branch ? 'Variation' : 'Moves'}</h2>
-              {branch ? (
-                <button
-                  className="link"
-                  onClick={() => {
-                    change(null)
-                    go(n, line)
-                  }}
-                >
-                  <RotateCcw />
-                  Original game
-                </button>
+          {n > 0 && (
+            <div className="panel coach" aria-live="polite">
+              {feedback && before && after ? (
+                <>
+                  <div className="row">
+                    <Mark grade={feedback.grade} />
+                    <h2>
+                      {tree[id].san} · {grades[feedback.grade][0]}
+                    </h2>
+                    <span className="push">
+                      {before.score} → {after.score}
+                    </span>
+                  </div>
+                  <p>{feedback.text}</p>
+                  {before.variation[0] && before.variation[0] !== tree[id].san && (
+                    <button
+                      className="link"
+                      onClick={() => {
+                        const suggestion = new Chess(before.fen).move(before.variation[0])
+                        const next = addMove(tree, tree[id].parent, suggestion)
+                        updateTree(next.tree)
+                        select(next.id)
+                        playMove(suggestion.san)
+                        choose(null)
+                        promote(null)
+                      }}
+                    >
+                      <GitBranch />
+                      Try {before.variation[0]}
+                    </button>
+                  )}
+                </>
               ) : (
-                <button
-                  disabled={!current.moves.length}
-                  className="link"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(replay(current, current.moves.length).pgn())
-                      copy(true)
-                      setTimeout(() => copy(false), 1800)
-                    } catch {
-                      warn('Unable to copy in this browser.')
-                    }
-                  }}
-                >
-                  {copied ? <Check /> : <Copy />}
-                  {copied ? 'Copied' : 'Copy PGN'}
-                </button>
+                <p>
+                  {failed ? 'Move review is unavailable.' : 'Comparing this move with the best line…'}
+                </p>
               )}
             </div>
+          )}
+          <div className="panel moveSheet">
+            <div className="panelTop">
+              <h2>Moves</h2>
+              {branch && (
+                <button
+                  className="link"
+                  onClick={() => jump(pathFor(tree, 0)[Math.min(n, pathFor(tree, 0).length - 1)])}
+                >
+                  <GitBranch />
+                  Main line
+                </button>
+              )}
+              <button
+                disabled={tree.length === 1}
+                className="link"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(
+                      exportStudy(tree, line.white, line.black, line.result),
+                    )
+                    copy(true)
+                    setTimeout(() => copy(false), 1800)
+                  } catch {
+                    warn('Unable to copy in this browser.')
+                  }
+                }}
+              >
+                {copied ? <Check /> : <Copy />}
+                {copied ? 'Copied' : 'Copy PGN'}
+              </button>
+            </div>
             <div className="moveList" ref={scroll}>
-              {!current.moves.length ? (
+              {!rows.length ? (
                 <div className="empty">
                   {onHistory ? (
                     <>
@@ -522,34 +565,20 @@ export default function Analysis({
                   )}
                 </div>
               ) : (
-                Array.from(
-                  {
-                    length: Math.ceil(
-                      (current.moves.length + (current.start.split(' ')[1] === 'b' ? 1 : 0)) / 2,
-                    ),
-                  },
-                  (_, i) => {
-                    const start = i * 2 - (current.start.split(' ')[1] === 'b' ? 1 : 0)
-                    return (
-                      <div key={i}>
-                        <span>{Number(current.start.split(' ')[5]) + i}.</span>
-                        {[start, start + 1].map((j) =>
-                          current.moves[j] ? (
-                            <button
-                              className={j + 1 === n ? 'current' : ''}
-                              key={j}
-                              onClick={() => go(j + 1)}
-                            >
-                              {current.moves[j]}
-                            </button>
-                          ) : (
-                            <span key={j} />
-                          ),
-                        )}
-                      </div>
-                    )
-                  },
-                )
+                rows.map((row) => (
+                  <div
+                    className={row.level ? 'variationRow' : 'mainRow'}
+                    key={row.white ?? row.black}
+                    style={row.level ? { marginLeft: Math.min(4, row.level) * 12 } : undefined}
+                  >
+                    <span>
+                      {row.number}
+                      {row.white ? '.' : '…'}
+                    </span>
+                    {row.white ? notation(row.white) : <span />}
+                    {row.black ? notation(row.black) : <span />}
+                  </div>
+                ))
               )}
             </div>
             <div className="moveBtns">
@@ -565,9 +594,31 @@ export default function Analysis({
               ))}
             </div>
           </div>
+          <details className="reviewKey">
+            <summary>
+              Move grades{' '}
+              {tree.length > 1 && (
+                <span>
+                  {completed} / {tree.length - 1} reviewed
+                </span>
+              )}
+            </summary>
+            <div>
+              {(Object.keys(grades) as Grade[]).map((g) => (
+                <span key={g}>
+                  <Mark grade={g} />
+                  {grades[g][0]}
+                </span>
+              ))}
+            </div>
+            <p className="hint">
+              Grades estimate how much the move changed your chances using a quick Stockfish search. The
+              deeper live line can differ. Positive scores favor White.
+            </p>
+          </details>
           <p className="hint">
-            Select a piece and a square to explore a variation. Positive scores favor White. Use analysis
-            only for finished games.
+            Play another move to add a branch. Copy PGN includes your variations. Use analysis only for
+            finished games.
           </p>
         </div>
       </div>

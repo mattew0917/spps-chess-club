@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleCheck,
   Clock3,
   GitFork,
   History,
@@ -22,7 +21,11 @@ import {
 import { display, label, modes, type Club, type Mode } from '../lib/club'
 import {
   bracket,
-  downstream,
+  roundCount,
+  points,
+  results,
+  seriesLabel,
+  gameLimit,
   maxPlayers,
   roundName,
   type Events,
@@ -30,6 +33,7 @@ import {
   type Tournament,
 } from '../lib/tournaments'
 import { Avatar, PlayerLabel } from './views'
+import { RoundSettings, Series, type Review } from './series'
 import './tournaments.css'
 
 type Request = <T>(body?: Record<string, unknown>, path?: string) => Promise<T>
@@ -48,6 +52,7 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
   const [signup, setSignup] = useState(true)
   const [mode, setMode] = useState<Mode>('rapid')
   const [selected, select] = useState<number[]>([])
+  const [lengths, setLengths] = useState<number[]>(() => Array(roundCount).fill(1))
   const [search, filter] = useState('')
   const players = [...club.players].sort((a, b) => display(a).localeCompare(display(b)))
   const chosen = selected.filter((id) => players.some((p) => p.id === id))
@@ -63,6 +68,7 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
       guests: form.has('guests'),
       signup,
       selected: chosen,
+      lengths,
     })
   }
   return (
@@ -109,6 +115,7 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
             </span>
           </label>
         </fieldset>
+        <RoundSettings signup={signup} count={chosen.length} lengths={lengths} set={setLengths} />
         <p className="hint">
           Single elimination, 2–{maxPlayers} players. Byes are automatic. Ratings don’t affect pairings.
         </p>
@@ -307,8 +314,10 @@ function DrawBoard({
       <div className="drawBar">
         <span>
           {editable
-            ? 'Select a match to record or correct its winner.'
-            : 'Winners advance to the next round.'}
+            ? 'Select a pairing to record games or upload PGNs.'
+            : archived(t)
+              ? 'Select a pairing to review its games and available PGNs.'
+              : 'Winners advance to the next round.'}
         </span>
         {rounds.length > 1 && (
           <div className="roundNav">
@@ -323,7 +332,7 @@ function DrawBoard({
               >
                 {rounds.map((r, i) => (
                   <option key={i} value={i}>
-                    {roundName(r.length)}
+                    {roundName(r.length)} · {seriesLabel(gameLimit(t, r[0].key))}
                   </option>
                 ))}
               </select>
@@ -348,10 +357,16 @@ function DrawBoard({
       >
         {rounds.map((round, i) => (
           <section className={'drawRound' + (step === i ? ' selectedRound' : '')} key={i}>
-            <h3>{roundName(round.length)}</h3>
+            <h3>
+              {roundName(round.length)}{' '}
+              <span className="roundFormat">{seriesLabel(gameLimit(t, round[0].key))}</span>
+            </h3>
             <div className="drawColumn">
               {round.map((m, j) => {
                 const canEdit = editable && !!m.a && !!m.b
+                const games = results(t, m)
+                const canOpen = canEdit || (archived(t) && games.length > 0)
+                const records = games.filter((_, idx) => t.records?.[m.key + '.' + idx]).length
                 const body = [m.a, m.b].map((id, k) => (
                   <span key={k} className={'seat' + (id && m.winner === id ? ' won' : '')}>
                     {id ? (
@@ -360,6 +375,9 @@ function DrawBoard({
                       <span className="muted">
                         {m.bye ? 'Bye' : 'Winner of match ' + (j * 2 + k + 1)}
                       </span>
+                    )}
+                    {!!id && (gameLimit(t, m.key) > 1 || games.length > 1) && !m.bye && (
+                      <b>{points(games, id)}</b>
                     )}
                     {id && m.winner === id ? <Check aria-label="Winner" /> : null}
                   </span>
@@ -370,13 +388,18 @@ function DrawBoard({
                       <div className="matchLabel">
                         Match {j + 1}
                         {m.bye ? ' · Bye' : canEdit ? <Pencil /> : null}
+                        {canOpen && records > 0 && (
+                          <span className="hasRecord">
+                            {records} PGN{records === 1 ? '' : 's'}
+                          </span>
+                        )}
                       </div>
-                      {canEdit ? (
+                      {canOpen ? (
                         <button
                           className="pairing"
                           onClick={() => choose(m)}
                           aria-label={
-                            (m.winner ? 'Edit result' : 'Set winner') +
+                            (!canEdit ? 'View games' : m.winner ? 'Edit result' : 'Set winner') +
                             ' for ' +
                             entrantName(club, t, m.a!) +
                             ' vs ' +
@@ -407,11 +430,15 @@ function EventPage({
   viewer,
   run,
   busy,
+  request,
+  analyze,
 }: {
   club: Club
   t: Tournament
   admin: boolean
   viewer: number
+  request: Request
+  analyze: Review
   run: Action
   busy: boolean
 }) {
@@ -421,7 +448,6 @@ function EventPage({
     player?: number
     version: number
   } | null>(null)
-  const [winner, pick] = useState<number | null>(null)
   const rounds = bracket(t)
   const champion = rounds.at(-1)?.[0].winner
   const open = t.status === 'open'
@@ -429,12 +455,11 @@ function EventPage({
   const eligible = !club.guest || t.guests
   const match = confirm?.match
   const canStart = t.entrants.length >= 2
-  const affected = match ? downstream(rounds, match.key) : []
   const close = () => ask(null)
   function apply() {
     if (!confirm) return
     close()
-    run(confirm.op, { match: match?.key, player: confirm.player, winner, version: confirm.version })
+    run(confirm.op, { match: match?.key, player: confirm.player, version: confirm.version })
   }
   return (
     <>
@@ -494,7 +519,6 @@ function EventPage({
             club={club}
             admin={admin}
             choose={(m) => {
-              pick(m.winner)
               ask({ op: 'result', match: m, version: t.version })
             }}
           />
@@ -581,7 +605,9 @@ function EventPage({
           close={close}
           title={
             match
-              ? 'Who won?'
+              ? roundName(rounds[Number(match.key.split('-')[0])].length) +
+                ' · Match ' +
+                (1 + Number(match.key.split('-')[1]))
               : confirm.op === 'start'
                 ? 'Draw the bracket?'
                 : confirm.op === 'cancel'
@@ -593,80 +619,47 @@ function EventPage({
         >
           {confirm.version !== t.version ? (
             <p>The tournament has changed. Close this window and check the latest results.</p>
+          ) : match ? (
+            <Series
+              m={match}
+              t={t}
+              club={club}
+              edit={admin && t.status !== 'cancelled'}
+              request={request}
+              analyze={analyze}
+              close={close}
+              save={async (fields) => {
+                close()
+                await run('result', { ...fields, match: match.key, version: confirm.version })
+              }}
+            />
           ) : (
             <>
-              {match ? (
-                <>
-                  <p>
-                    {t.entrants.some((e) => e.alias && (e.id === match.a || e.id === match.b))
-                      ? 'Guest matches are unrated. Any member matches count once the tournament is complete.'
-                      : 'This match counts toward club Elo once the tournament is complete.'}
-                  </p>
-                  {[match.a!, match.b!].map((id) => (
-                    <button
-                      key={id}
-                      className="resultChoice"
-                      aria-pressed={winner === id}
-                      onClick={() => pick(id)}
-                    >
-                      <Entrant club={club} t={t} id={id} />
-                      {winner === id && <CircleCheck className="blue" />}
-                    </button>
-                  ))}
-                  {match.winner && (
-                    <button className="link" onClick={() => pick(null)} disabled={winner === null}>
-                      Clear result
-                    </button>
-                  )}
-                  {t.status === 'finished' &&
-                    winner !== match.winner &&
-                    (winner === null || affected.length > 0) && (
-                      <p className="resultWarning">
-                        Reopening this tournament removes it from club Elo until the final is decided
-                        again.
-                      </p>
-                    )}
-                  {winner !== match.winner && affected.length > 0 && (
-                    <p className="resultWarning">
-                      This change clears {affected.length} later{' '}
-                      {affected.length === 1 ? 'result' : 'results'} in this player’s path, including the
-                      final if it was decided.
-                    </p>
-                  )}
-                </>
-              ) : (
-                <p>
-                  {confirm.op === 'start'
-                    ? 'Registration will close and ' +
-                      t.entrants.length +
-                      ' players will be paired at random.'
-                    : confirm.op === 'cancel'
-                      ? 'This ends play and saves the tournament in History as cancelled. Cancelled tournaments don’t count toward club Elo.'
-                      : confirm.op === 'leave'
-                        ? 'You can sign up again while registration is open.'
-                        : 'Remove ' +
-                          entrantName(club, t, confirm.player!) +
-                          ' from the list? They can register again while signups are open.'}
-                </p>
-              )}
+              <p>
+                {confirm.op === 'start'
+                  ? 'Registration will close and ' +
+                    t.entrants.length +
+                    ' players will be paired at random.'
+                  : confirm.op === 'cancel'
+                    ? 'This ends play and saves the tournament in History as cancelled. Cancelled tournaments don’t count toward club Elo.'
+                    : confirm.op === 'leave'
+                      ? 'You can sign up again while registration is open.'
+                      : 'Remove ' +
+                        entrantName(club, t, confirm.player!) +
+                        ' from the list? They can register again while signups are open.'}
+              </p>
               <div className="formActions">
                 <button className="outline" onClick={close}>
                   Back
                 </button>
-                <button
-                  className="primary"
-                  disabled={busy || (!!match && winner === match.winner)}
-                  onClick={apply}
-                >
-                  {match
-                    ? 'Save result'
-                    : confirm.op === 'start'
-                      ? 'Draw bracket'
-                      : confirm.op === 'cancel'
-                        ? 'Cancel tournament'
-                        : confirm.op === 'leave'
-                          ? 'Withdraw'
-                          : 'Remove player'}
+                <button className="primary" disabled={busy} onClick={apply}>
+                  {confirm.op === 'start'
+                    ? 'Draw bracket'
+                    : confirm.op === 'cancel'
+                      ? 'Cancel tournament'
+                      : confirm.op === 'leave'
+                        ? 'Withdraw'
+                        : 'Remove player'}
                 </button>
               </div>
             </>
@@ -682,10 +675,12 @@ export default function Tournaments({
   request,
   page,
   onResults,
+  analyze,
 }: {
   club: Club
   request: Request
   page?: string
+  analyze: Review
   onResults: () => void
 }) {
   const [data, set] = useState<Events | null>(null)
@@ -796,6 +791,8 @@ export default function Tournaments({
           t={event}
           admin={admin}
           viewer={data.viewer}
+          request={request}
+          analyze={analyze}
           run={run}
           busy={busy}
         />

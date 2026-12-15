@@ -607,3 +607,166 @@ button.pairing:hover {
     font-size: 0.84rem;
   }
 }
+
+.roundSettings > .hint {
+  margin-top: 8px;
+}
+.roundFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 20px;
+  margin: 14px 0;
+}
+.roundFields label {
+  font-size: 0.88rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.roundFields .with-select {
+  width: 76px;
+}
+.roundFields .with-select select {
+  padding: 7px 26px 7px 11px;
+  margin: 0;
+}
+.seriesCheck {
+  align-items: flex-start;
+  font-size: 0.92rem;
+}
+.roundFormat {
+  font-size: 0.84rem;
+  font-weight: 500;
+  margin-left: 6px;
+  color: var(--muted);
+}
+.hasRecord,
+.gameTabs span {
+  color: var(--blue);
+  font-weight: 650;
+}
+.seriesScore,
+.gameOptions,
+.recordActions,
+.gameTabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.seriesScore {
+  margin: 4px 0 14px;
+  color: var(--muted);
+  justify-content: space-between;
+}
+.seriesScore b {
+  color: var(--navy);
+  font-size: 1.15rem;
+}
+.gameTabs {
+  gap: 6px;
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+.gameTabs button,
+.drawChoice {
+  background: var(--ground);
+  font-size: 0.88rem;
+  min-height: 37px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  color: var(--navy);
+  font-weight: 560;
+}
+.gameTabs span {
+  display: block;
+  font-size: 0.72rem;
+}
+.gameTabs button:hover,
+.drawChoice:hover {
+  background: var(--sky);
+}
+.gameTabs button[aria-pressed='true'],
+.drawChoice[aria-pressed='true'] {
+  background: var(--navy);
+  color: white;
+}
+.gameTabs button[aria-pressed='true'] span {
+  color: #c9dcff;
+}
+.gameOptions,
+.recordActions {
+  justify-content: space-between;
+}
+.gameOptions {
+  margin: 10px 0 14px;
+}
+.eventDialog .seriesHint,
+.eventDialog .gameUpload .hint {
+  font-size: 0.875rem;
+  margin: 12px 0;
+}
+.resultChoice span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--blue);
+  font-size: 0.875rem;
+}
+.resultChoice[aria-pressed='true'] svg {
+  color: var(--blue);
+}
+.gameRecord .resultChoice {
+  min-height: 46px;
+  padding: 9px 13px;
+}
+.recordActions,
+.gameUpload,
+.recordView {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.recordActions button,
+.recordView .link {
+  font-size: 0.875rem;
+}
+.recordView pre {
+  margin: 10px 0 14px;
+  padding: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--ground);
+  font:
+    0.9rem/1.55 'Public Sans',
+    sans-serif;
+  max-height: 185px;
+  overflow: auto;
+  border-radius: 8px;
+}
+.eventDialog .gameRecord {
+  overflow-wrap: anywhere;
+}
+.gameUpload .fileLabel {
+  margin-top: 0;
+}
+.gameRecord .formActions {
+  margin-top: 20px;
+}
+@media (max-width: 520px) {
+  .roundFields {
+    grid-template-columns: 1fr;
+  }
+  .roundFields .with-select {
+    width: 90px;
+  }
+  .roundFields label {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+  }
+  .recordView .row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

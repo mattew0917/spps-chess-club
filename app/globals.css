@@ -1885,3 +1885,195 @@ dialog form p.error {
     background-size: 83%;
   }
 }
+
+.reviewBack {
+  margin-bottom: 14px;
+  margin-left: 0;
+}
+a.link + .reviewBack {
+  margin-left: 20px;
+}
+.analysis-side {
+  gap: 12px;
+}
+.review-grid .evaluation,
+.coach {
+  padding: 16px 20px;
+}
+.review-grid .evalText {
+  margin: 9px 0 6px;
+}
+.review-grid .evalBar {
+  height: 10px;
+}
+.review-grid .best {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  word-spacing: 2px;
+}
+.coach .row {
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.coach h2 {
+  font-size: 1.01rem;
+}
+.coach .push {
+  color: var(--muted);
+  font-size: 0.845rem;
+}
+.coach p,
+.reviewKey {
+  font-size: 0.895rem;
+  line-height: 1.48;
+  color: var(--muted);
+}
+.coach .row + p,
+.coach .link {
+  margin-top: 7px;
+}
+.coach .link {
+  font-size: 0.86rem;
+}
+.moveSheet .panelTop {
+  padding: 13px 18px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.moveSheet .panelTop h2 {
+  margin-right: auto;
+  font-size: 1.1rem;
+}
+.moveSheet .panelTop button {
+  font-size: 0.84rem;
+}
+.moveList {
+  height: clamp(155px, 22vh, 285px);
+  overscroll-behavior: contain;
+}
+.moveList .variationRow {
+  position: relative;
+  font-size: 0.92rem;
+  color: #445f84;
+  background: #eef4fe;
+  box-shadow: inset 2px 0 #9cb6dc;
+}
+.moveList button:not(.link) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 37px;
+  padding: 5px 2px;
+  min-width: 0;
+}
+.moveList button.current {
+  background: #c9dfff;
+  color: #0b3069;
+  font-weight: 720;
+}
+.mark,
+.moveList .mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  background: #0d7460;
+  color: white;
+  font:
+    750 0.78rem/1 'Public Sans',
+    sans-serif;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  letter-spacing: -0.02em;
+}
+.mark svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+.mark.excellent {
+  background: #277449;
+}
+.mark.good {
+  background: #486992;
+}
+.mark.forced {
+  background: #50617a;
+}
+.mark.inaccuracy {
+  background: #ffcf5a;
+  color: #512f00;
+}
+.mark.mistake {
+  background: #b24a0c;
+}
+.mark.blunder {
+  background: #bc3042;
+}
+.sq .mark {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  top: 1px;
+  right: 1px;
+  box-shadow: 0 1px 3px #09295738;
+}
+.coach .mark {
+  width: 25px;
+  height: 25px;
+  font-size: 0.93rem;
+}
+.reviewKey > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+.reviewKey > summary span {
+  float: right;
+  font-weight: 450;
+  color: var(--muted);
+}
+.reviewKey > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0;
+}
+.reviewKey > div > span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+@media (max-width: 1020px) {
+  .review-grid .evaluation,
+  .coach {
+    padding: 13px 14px;
+  }
+  .moveSheet .panelTop {
+    padding: 12px;
+  }
+  .moveSheet .panelTop button {
+    font-size: 0.8rem;
+  }
+}
+@media (max-width: 760px) {
+  .sq .mark {
+    width: 16px;
+    height: 16px;
+    font-size: 0.69rem;
+  }
+  .sq .mark svg {
+    width: 10px;
+    height: 10px;
+  }
+  .moveList .variationRow button:not(.link) {
+    gap: 3px;
+  }
+  .moveSheet .panelTop h2 {
+    font-size: 1rem;
+  }
+}

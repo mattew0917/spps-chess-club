@@ -10,7 +10,9 @@ import { Chess } from 'chess.js'
 import { tournamentRatings } from '../server/elo.ts'
 import { examples } from '../lib/examples.ts'
 import { standings, display, rating } from '../lib/club.ts'
-import { bracket, drawSlots, maxPlayers } from '../lib/tournaments.ts'
+import { treeFor, addMove, exportStudy, pathFor, sheet, explain, assess } from '../lib/review.ts'
+import { parseRecord } from '../lib/notation.ts'
+import { bracket, drawSlots, maxPlayers, gameLimit, series, revised } from '../lib/tournaments.ts'
 import { runInNewContext } from 'node:vm'
 const sqlite = new DatabaseSync(':memory:')
 // Simulate the existing club database, whose original grade constraint was wider.
@@ -333,6 +335,141 @@ assert.ok((await call()).players.every((p) => !p.ratings.all))
 await call(tour('delete', abandoned))
 console.log('PASS member semifinal counts only after a guest final and is reversed on reopening')
 
+{
+  for (const lengths of [[0], [1, 3.5], [16], ['3'], [1, 1, 1, 1, 1, 1, 1]])
+    await call({ ...createEvent, lengths }, 400)
+  const multi = {
+    slots: [1, 2, 3, 4],
+    lengths: [3, 5],
+    entrants: [1, 2, 3, 4].map((id) => ({ id })),
+    winners: { '0-0': 1, '0-1': 3 },
+    scores: { '0-0': [1, 1, 1], '0-1': [3, 3, 3], '1-0': [3] },
+  }
+  assert.equal(gameLimit(multi, '0-0'), 5)
+  assert.equal(gameLimit(multi, '1-0'), 3)
+  const [s1] = bracket(multi)[0]
+  assert.deepEqual(revised(multi, s1, 1, 2).removed, ['1-0.0'])
+  assert.equal(series(multi, s1, [1, 1, 0, 0]).winner, 1)
+  assert.equal(series(multi, s1, [1, 1, 0, 2, 2]).winner, null)
+  const create = async () => (await call({ ...createEvent, lengths: [3] })).tournament
+  let t = await create()
+  const a = t.slots[0],
+    b = t.slots[1]
+  const post = (index, winner, extra = {}) =>
+    tour('result', t, { match: '0-0', index, winner, ...extra })
+  const score = async (...args) => {
+    t = (await call(post(...args))).tournament
+  }
+  const getRecord = (index, status = 200) =>
+    call(null, status, '?tournaments=' + t.id + '&record=0-0.' + index + '&version=' + t.version)
+  const PGN =
+    '[White "Private surname"]\n[Black "Private student"]\n[Site "Private school"]\n\n1. e4 {private} c5 2. Nf3 1-0'
+  await call(post(1, a), 400)
+  await call(post(0, a, { white: b, pgn: PGN }), 400)
+  await call(post(0, a, { white: a, pgn: '1. e5' }), 400)
+  await score(0, a, { white: a, pgn: PGN })
+  assert.equal(t.status, 'live')
+  assert.doesNotMatch(
+    query('SELECT data FROM tournaments WHERE id=?').bind(t.id).first().data,
+    /private/i,
+  )
+  assert.doesNotMatch(JSON.stringify(await readEvents()), /Nf3/)
+  identity = 'visitor'
+  await getRecord(0, 403)
+  await call(post(1, a), 403)
+  identity = 'admin'
+  assert.match((await getRecord(0)).pgn, /Nf3/)
+  await score(1, a)
+  assert.equal(t.status, 'finished')
+  await call(post(2, a), 400)
+  assert.deepEqual(
+    standings((await call()).players).map((r) => [r.elo, r.games]),
+    [
+      [1231, 2],
+      [1169, 2],
+    ],
+  )
+  const timestamp = t.finished
+  await score(1, a, { white: a, pgn: '1. d4 Nf6 1-0' })
+  assert.equal(t.finished, timestamp)
+  for (identity of ['member', 'visitor']) {
+    assert.match((await getRecord(1)).pgn, /Nf6/)
+    assert.doesNotMatch((await getRecord(0)).pgn, /private/i)
+    await call(post(1, a, { pgn: null }), 403)
+  }
+  identity = 'admin'
+  await score(1, 0, { pgn: null })
+  assert.equal(t.status, 'live')
+  assert.ok((await call()).players.every((p) => !p.ratings.all))
+  await getRecord(1, 400)
+  await score(2, b)
+  assert.equal(t.status, 'live')
+  await score(3, 0, { white: b, pgn: '1. Nf3 Nf6 1/2-1/2' })
+  assert.equal(t.status, 'live')
+  await score(4, a)
+  assert.equal(t.status, 'finished')
+  assert.deepEqual(
+    standings((await call()).players).map((r) => [r.elo, r.games]),
+    [
+      [1214, 5],
+      [1186, 5],
+    ],
+  )
+  await score(1, a)
+  assert.deepEqual(t.scores['0-0'], [a, a])
+  await getRecord(3, 400)
+  await call(tour('delete', t))
+  await getRecord(0, 400)
+  assert.ok((await call()).players.every((p) => !p.ratings.all))
+  console.log(
+    'PASS best-of scoring, per-round rules, draws and tiebreaks, each game rated, admin PGN uploads, history privacy, downstream cleanup',
+  )
+}
+{
+  const start = new Chess().fen()
+  let tree = treeFor(start, ['e4', 'e5', 'Nf3', 'Nc6'])
+  const add = (parent, san) => {
+    const next = addMove(tree, parent, new Chess(tree[parent].fen).move(san))
+    tree = next.tree
+    return next.id
+  }
+  const sicilian = add(1, 'c5')
+  const knight = add(sicilian, 'Nf3')
+  const other = add(sicilian, 'Nc3')
+  add(other, 'Nc6')
+  assert.equal(add(1, 'c5'), sicilian)
+  assert.deepEqual(pathFor(tree, 0), [0, 1, 2, 3, 4])
+  assert.deepEqual(pathFor(tree, knight), [0, 1, sicilian, knight])
+  assert.ok(sheet(tree).some((row) => row.level === 2 && row.white === other))
+  const pgn = exportStudy(tree, 'White', 'Black')
+  assert.match(pgn, /\(1\.\.\. c5 2\. Nf3 \(2\. Nc3 Nc6\)\)/)
+  const saved = new Chess()
+  saved.loadPgn(pgn)
+  assert.deepEqual(saved.history(), ['e4', 'e5', 'Nf3', 'Nc6'])
+  assert.deepEqual(treeFor(start, saved.history(), pgn), tree)
+  const black = start.replace(' w ', ' b ').replace('0 1', '0 38')
+  const blackTree = treeFor(black, ['e5', 'e4'])
+  assert.equal(sheet(blackTree)[0].number, 38)
+  assert.equal(parseRecord(exportStudy(blackTree, 'A', 'B')).body, '38... e5 39. e4')
+  const pre = new Chess()
+  pre.move('f3')
+  pre.move('e5')
+  const before = { fen: pre.fen(), value: -60, variation: ['e4'] }
+  pre.move('g4')
+  const after = { fen: pre.fen(), value: -10000, mate: -1, variation: ['Qh4#'] }
+  const lesson = explain(before, after, 'g4')
+  assert.equal(lesson.grade, 'blunder')
+  assert.match(lesson.text, /Qh4#/)
+  assert.equal(assess(after, { value: -10000 }, 'Qh4#'), 'best')
+  assert.equal(assess({ ...after, value: 0 }, { value: 350 }, 'Be7'), 'blunder')
+  assert.match(
+    explain({ fen: start, value: 24, variation: ['e4'] }, { value: 24, variation: ['e5'] }, 'e4').text,
+    /center/,
+  )
+  console.log(
+    'PASS sibling and nested variations, PGN round trip, black start, both sides graded, mate and center explanations',
+  )
+}
 await call(tour('delete', direct), 400)
 await call(tour('delete', latest), 409)
 const signup = (await readEvents()).tournaments.find((t) => t.id === closed.id)
