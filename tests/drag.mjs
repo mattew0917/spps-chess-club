@@ -1,4 +1,6 @@
 // Exercise the analysis component's pointer events with a simulated square and board.
+import { readFileSync } from 'node:fs'
+import { setImmediate as settle } from 'node:timers/promises'
 import { buildSync } from 'esbuild'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
@@ -34,26 +36,34 @@ const out = buildSync({
 }).outputFiles[0].text
 const mod = { exports: {} }
 const sounds = []
+const requests = []
+const sampleFiles = ['move-self.mp3', 'capture.mp3', 'move-check.mp3']
+const audioFiles = new Map(sampleFiles.map((f) => [f, readFileSync('public/sounds/' + f)]))
+const fetchClip = async (url) => {
+  requests.push(url)
+  return new Response(audioFiles.get(url.slice('/sounds/'.length)) || null)
+}
 class AudioContext {
   state = 'running'
-  sampleRate = 44100
-  createBuffer(_, length) {
-    const samples = new Float32Array(length)
-    return { getChannelData: () => samples }
+  async decodeAudioData(data) {
+    const file = sampleFiles.find((name) => audioFiles.get(name).equals(Buffer.from(data)))
+    if (!file) throw Error('Unrecognized move sound')
+    return file
   }
   createBufferSource() {
     return {
       connect() {},
       start() {
-        sounds.push(this.buffer.getChannelData(0))
+        sounds.push(this.buffer)
       },
     }
   }
 }
-new Function('module', 'require', 'AudioContext', out)(
+new Function('module', 'require', 'AudioContext', 'fetch', out)(
   mod,
   (name) => (name === 'react' ? hooks : load(name)),
   AudioContext,
+  fetchClip,
 )
 const target = mod.exports
 let ghost = { style: {}, hidden: true }
@@ -95,6 +105,8 @@ assert.equal(ghost.style.transform, 'translate3d(290px,290px,0)')
 pawn.onPointerUp({ ...pointer, clientY: 320 })
 assert.equal(ghost.hidden, true)
 assert.ok(render()('e4 white pawn'))
+await settle()
+assert.equal(sounds[0], 'move-self.mp3')
 assert.equal(sounds.length, 1)
 pawn = render()('e7 black pawn')
 pawn.onPointerDown({ ...pointer, clientY: 140 })
@@ -109,19 +121,32 @@ function clickSquare(name) {
 clickSquare('e7')
 clickSquare('e3') // Invalid pawn move
 assert.equal(sounds.length, 1)
-clickSquare('d7')
-clickSquare('d5')
-clickSquare('e4')
-clickSquare('d5')
-assert.equal(sounds.length, 3)
-assert.equal(sounds[0], sounds[1])
-assert.notDeepEqual(sounds[0], sounds[2])
-for (const wave of sounds) {
-  const peak = Math.max(...wave.map(Math.abs))
-  assert.ok(peak > 0.1 && peak < 1)
+async function move(from, to) {
+  clickSquare(from)
+  clickSquare(to)
+  await settle()
 }
+await move('d7', 'd5')
+await move('e4', 'd5')
+assert.deepEqual(sounds, ['move-self.mp3', 'move-self.mp3', 'capture.mp3'])
 render()('Previous move').onClick()
+await settle()
 render()('Next move').onClick()
-assert.equal(sounds.length, 5)
-assert.equal(sounds[4], sounds[2])
-console.log('PASS drag preview, cancelled and illegal moves, move and capture sounds, replay')
+await settle()
+assert.deepEqual(sounds.slice(3), ['move-self.mp3', 'capture.mp3'])
+await move('d8', 'd5')
+await move('b1', 'c3')
+await move('d5', 'e5') // Qe5+
+await move('f1', 'e2')
+await move('e5', 'e2') // Qxe2+ plays check only
+assert.deepEqual(sounds.slice(5), [
+  'capture.mp3',
+  'move-self.mp3',
+  'move-check.mp3',
+  'move-self.mp3',
+  'move-check.mp3',
+])
+assert.deepEqual(requests.sort(), sampleFiles.map((name) => '/sounds/' + name).sort())
+console.log(
+  'PASS drag preview, cancelled and illegal moves, MP3 selection, replay, check priority and audio caching',
+)

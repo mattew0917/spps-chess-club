@@ -1,4 +1,5 @@
 The SPPS emblem is supplied by SPPS Chess Club.
+Chess.com move, capture and check sounds supplied by SPPS Chess Club.
 Sign-in photograph by Hogir saeed, https://unsplash.com/photos/6gASztttN-Q
 Tournament boards photograph by Dane Crivellaro, https://unsplash.com/photos/0n7fgIqysAE
 Both photographs are used under the Unsplash License, https://unsplash.com/license

@@ -144,7 +144,7 @@ Turn on **Compare with Maia** to see the three most likely next moves for the si
 
 Choose **Learn → Play Maia**, set a rating, choose a color and start a game. Maia samples legal moves from the predicted distribution. Turn **Explain Maia’s moves** on or off at any time. The board infers possible ideas from the position and opening notes. The browser remembers this setting independently of the analysis comparison. Use **Take back** to try a different move or **Analyze game** after the game ends to review it with Stockfish and copy the PGN. Practice games stay in this tab and do not affect club Elo, assignments or tournament records.
 
-The speaker button beside **Flip** controls move sounds in openings, analysis and practice. Sounds start enabled and the browser remembers your choice. The site synthesizes the sounds locally using Web Audio.
+The speaker button beside **Flip** controls move sounds in openings, analysis and practice. Sounds start enabled and the browser remembers your choice. Web Audio plays the club’s supplied MP3s. Regular moves, castling and takebacks use `move-self.mp3`. Captures use `capture.mp3`. Checks and checkmates use `move-check.mp3`, including moves that also capture.
 
 ### Admin sign-in email
 
