@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import {
   modes,
+  initialElo,
   label,
   display,
   playerName,
@@ -104,12 +105,15 @@ function Medal({ rank }: { rank: number }) {
   )
 }
 export function PlayerLabel({ player, format = 'all' }: { player: Player; format?: Filter }) {
+  const chessComRating = rating(player, format)
   return (
     <span className="playerLabel">
       <b>{display(player)}</b>
-      <span className="elo" title="Chess.com rating">
-        {rating(player, format)}
-      </span>
+      {chessComRating !== 'Unrated' && (
+        <span className="elo" title="Chess.com rating" aria-label={'Chess.com ' + chessComRating}>
+          {chessComRating}
+        </span>
+      )}
     </span>
   )
 }
@@ -160,9 +164,15 @@ export function Ranking({
       <div className="rankRow tableHead">
         <span>Rank</span>
         <span>Member</span>
-        <span>Club wins</span>
+        {!all && (
+          <>
+            <span className="ratedStat">Matches</span>
+            <span className="ratedStat">Last change</span>
+          </>
+        )}
+        <span>Club Elo</span>
       </div>
-      {show.map(({ p, wins, rank }, i) => (
+      {show.map(({ p, elo, games, change, rank }, i) => (
         <div
           key={p.id}
           className={
@@ -170,29 +180,55 @@ export function Ranking({
           }
         >
           <button className="rankRow" onClick={() => open(p.id)}>
-            <Medal rank={rank} />
+            {rank ? (
+              <Medal rank={rank} />
+            ) : (
+              <span className="place muted" aria-label="Unranked">
+                —
+              </span>
+            )}
             <span className="person">
               <Avatar player={p} />
               <PlayerLabel player={p} format={filter} />
               {p.id === club.self && <small>You</small>}
             </span>
-            <strong>{wins}</strong>
+            {!all && (
+              <>
+                <span className="ratedStat">{games}</span>
+                <span
+                  className={'ratedStat eloChange' + (change > 0 ? ' gain' : change < 0 ? ' loss' : '')}
+                >
+                  {games ? (change > 0 ? '+' : '') + change : '—'}
+                </span>
+              </>
+            )}
+            {rank ? (
+              <strong>{elo}</strong>
+            ) : (
+              <span className="unratedElo" title="Starting Elo · unranked">
+                {initialElo}
+              </span>
+            )}
           </button>
         </div>
       ))}
-      {!show.length && (
-        <div className="empty">Members appear here once they link a Chess.com profile.</div>
-      )}
+      {!show.length && <div className="empty">No members to display yet.</div>}
       <div className="rankNote">
         <Info />
-        {all
-          ? 'Only games between club members count.'
-          : 'A win counts once if both players were connected when the game ended. Ties share a rank. Ratings have no effect.'}
+        {all ? (
+          'Elo updates after the final. Only matches between members count.'
+        ) : (
+          <span>
+            Club Elo starts at {initialElo} and updates after the final. Only matches between two members
+            in completed tournaments count. Friendly games, byes and guest matches are unrated.{' '}
+            {filter !== 'all' && 'This view uses only ' + label(filter) + ' tournaments.'}
+          </span>
+        )}
       </div>
       {sync && (
         <button className="link refreshTeam" disabled={busy} onClick={() => sync(0)}>
           <RefreshCw />
-          Sync club games
+          Sync Chess.com profiles
         </button>
       )}
     </section>
@@ -363,11 +399,7 @@ export function Feature({
         ) : (
           <>
             <h2>
-              {p.admin
-                ? 'Set a club assignment'
-                : !p.handle
-                  ? 'Join the leaderboard'
-                  : 'You’re caught up'}
+              {p.admin ? 'Set a club assignment' : !p.handle ? 'Track your games' : 'You’re caught up'}
             </h2>
             <p>
               {p.admin
@@ -518,7 +550,7 @@ export function TaskDetails({
           {task.notes && <p className="notes">{task.notes}</p>}
           <p>
             Games against any opponent count from the time you connect, within the assignment dates. Only
-            games between members affect the leaderboard.
+            club tournament results affect Elo.
           </p>
           <div className="actions">
             {task.due > Date.now() && (

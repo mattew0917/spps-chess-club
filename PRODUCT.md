@@ -15,7 +15,7 @@ Give the school club a common place to track its games and run competitions.
 
 ## Positioning
 
-Standings reflect wins between linked club members since joining. External ratings give context without deciding the standings.
+Standings use Elo from matches between members in completed club tournaments. External ratings are shown separately. Friendly games, byes and guest matches do not count.
 
 ## Operating Context
 

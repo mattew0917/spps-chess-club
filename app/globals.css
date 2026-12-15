@@ -580,9 +580,34 @@ small,
   height: 16px;
   margin-top: 1px;
 }
+.ratedStat {
+  text-align: right;
+  color: var(--muted);
+}
+.eloChange {
+  font-weight: 650;
+}
+.eloChange.gain {
+  color: #0b7049;
+}
+.eloChange.loss {
+  color: #a32c3e;
+}
+.unratedElo {
+  color: var(--muted);
+  font-weight: 500;
+}
 .full .rankRow {
-  grid-template-columns: 65px minmax(0, 1fr) 100px;
-  gap: 24px;
+  grid-template-columns: 54px minmax(0, 1fr) 70px 96px 82px;
+  gap: 18px;
+}
+@media (max-width: 1030px) {
+  .full .rankRow {
+    grid-template-columns: 45px minmax(0, 1fr) 76px;
+  }
+  .ratedStat {
+    display: none;
+  }
 }
 .full .rankRow:not(.tableHead) {
   min-height: 68px;

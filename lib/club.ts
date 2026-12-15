@@ -2,12 +2,16 @@ export const schoolGrades: readonly number[] = [9, 10, 11, 12]
 export const modes = ['rapid', 'blitz', 'bullet', 'daily'] as const
 export type Mode = (typeof modes)[number]
 export type Filter = Mode | 'all'
+export const initialElo = 1200
+export const eloK = 32
+export type ClubRating = { elo: number; games: number; change: number }
+export type ClubRatings = Partial<Record<Filter, ClubRating>>
 export type Player = {
   id: number
   handle: string | null
   admin: number
   synced: number | null
-  wins: Partial<Record<Mode, number>>
+  ratings: ClubRatings
   name?: string
   nickname?: string | null
   grade?: number | null
@@ -51,7 +55,7 @@ export const defaultAbout: AboutPage = {
   title: 'SPPS Chess Club',
   intro:
     'We’re a chess club for SPPS students in grades 9–12. Come play a game, try a new opening or bring a position you couldn’t figure out.',
-  body: 'We play each other on Chess.com and run club tournaments. Every win against another linked member counts toward the leaderboard, whatever your rating.\n\nBetween games, use the opening dictionary to learn a new line or bring a game to the analysis board. Guests can practice here too. To become a member, ask a club admin for an invite code.',
+  body: 'We play each other on Chess.com and run club tournaments. Our leaderboard updates after each tournament final. Only matches between two members count toward club Elo. Friendly games and Chess.com ratings have no effect.\n\nBetween games, use the opening dictionary to learn a new line or bring a game to the analysis board. Guests can practice here too. To become a member, ask a club admin for an invite code.',
 }
 export type Club = {
   about?: AboutPage
@@ -78,20 +82,28 @@ export function rating(p: Player, filter: Filter = 'all') {
   const mode = filter === 'all' ? modes.find((m) => p[m]) : filter
   return mode && p[mode] ? label(mode) + ' ' + p[mode] : 'Unrated'
 }
-export function score(p: Player, filter: Filter = 'all') {
-  return (filter === 'all' ? [...modes] : [filter]).reduce<number>((a, b) => a + (p.wins[b] || 0), 0)
-}
 export function standings(players: Player[], filter: Filter = 'all') {
-  let rank = 0,
-    last = -1
+  let rank = 0
+  let last: number | undefined
   return players
-    .filter((p) => p.handle)
-    .sort((a, b) => score(b, filter) - score(a, filter) || display(a).localeCompare(display(b)))
-    .map((p, i) => {
-      const wins = score(p, filter)
-      if (last !== wins) rank = i + 1
-      last = wins
-      return { p, wins, rank }
+    .map((p) => ({ p, record: p.ratings?.[filter] }))
+    .sort(
+      (a, b) =>
+        Number(!!b.record) - Number(!!a.record) ||
+        (b.record?.elo ?? 0) - (a.record?.elo ?? 0) ||
+        display(a.p).localeCompare(display(b.p)) ||
+        a.p.id - b.p.id,
+    )
+    .map(({ p, record }, i) => {
+      if (record && last !== record.elo) rank = i + 1
+      last = record?.elo
+      return {
+        p,
+        rank: record ? rank : null,
+        elo: record?.elo ?? initialElo,
+        games: record?.games ?? 0,
+        change: record?.change ?? 0,
+      }
     })
 }
 

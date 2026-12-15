@@ -135,7 +135,8 @@ export function GuestPortal({
                             <PlayerLabel player={member} />
                           </h2>
                           <p>
-                            Rank #{rank?.rank} · {rank?.wins} club wins
+                            {rank?.rank ? 'Rank #' + rank.rank : 'Unranked'} · Club Elo {rank?.elo} ·{' '}
+                            {rank?.games} rated {rank?.games === 1 ? 'match' : 'matches'}
                           </p>
                         </div>
                       </div>

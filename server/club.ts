@@ -5,17 +5,17 @@ import {
   avatars,
   modes,
   schoolGrades,
-  type Mode,
   type Player,
   type Game,
   type Task,
 } from '../lib/club.ts'
+import { ratingSQL, tournamentRatings } from './elo.ts'
 import { tournamentApi } from './tournaments.ts'
 import { openings } from '../lib/openings.ts'
 import { testEmail, sendFeedback, feedbackInbox, retryEmail, type MailConfig } from './feedback.ts'
 import { ClubError, readPublic, summary, parseGames, monthOf } from '../lib/chesscom.ts'
 
-type Stored = Omit<Player, 'wins' | 'older'> & {
+type Stored = Omit<Player, 'ratings' | 'older'> & {
   months: string
   imported: string
   joined: number
@@ -47,9 +47,6 @@ const matches = `JOIN players p ON g.owner=p.id AND p.handle=g.handle
 JOIN players o ON o.handle=g.opponent COLLATE NOCASE AND p.id<>o.id
 WHERE p.membership='active' AND o.membership='active'
  AND g.ended >= p.joined AND g.ended >= o.joined`
-const rankingSQL = `SELECT winner,mode,count(*) AS wins FROM (
-SELECT DISTINCT g.game_id,g.mode,CASE WHEN g.result='Win' THEN p.id ELSE o.id END AS winner
-FROM games g ${matches} AND g.result IN ('Win','Loss')) GROUP BY winner,mode`
 const progressSQL = `SELECT a.id,g.owner,COUNT(*) AS n FROM assignments a JOIN games g ON
  g.ended BETWEEN a.start AND a.due AND (a.mode='all' OR a.mode=g.mode)
  JOIN players p ON p.id=g.owner AND g.handle=p.handle AND g.ended >= p.joined AND p.membership='active' GROUP BY a.id,g.owner`
@@ -72,10 +69,14 @@ const aboutSQL = 'SELECT version,title,intro,body FROM club_about WHERE id=1'
 function aboutPage(rows: Record<string, unknown>[]) {
   return rows[0]?.version ? (rows[0] as AboutPage) : defaultAbout
 }
+// Keep already-open pre-Elo tabs from crashing on their next background refresh.
+function ratingFields(ratings: ReturnType<typeof tournamentRatings>, id: number) {
+  return { ratings: ratings.get(id) ?? {}, wins: {} }
+}
 const delegatedSQL = 'EXISTS (SELECT 1 FROM club_admins WHERE player=players.id)'
 async function snapshot(db: D1Database, self: number, isAdmin: boolean, owner = false) {
   const version = await revision(db)
-  const [members, winRows, allTasks, progress, about] = await db.batch<Record<string, unknown>>([
+  const [members, tournaments, allTasks, progress, about] = await db.batch<Record<string, unknown>>([
     db.prepare(
       'SELECT ' +
         playerFields +
@@ -83,19 +84,18 @@ async function snapshot(db: D1Database, self: number, isAdmin: boolean, owner = 
         delegatedSQL +
         " AS delegated FROM players LEFT JOIN profiles ON profiles.player=players.id LEFT JOIN grades ON grades.player=players.id WHERE membership='active'",
     ),
-    db.prepare(rankingSQL),
+    db.prepare(ratingSQL),
     db.prepare('SELECT * FROM assignments ORDER BY due DESC'),
     db.prepare(progressSQL),
     db.prepare(aboutSQL),
   ])
+  const ratings = tournamentRatings(tournaments.results)
   const players = (members.results as unknown as Stored[]).map((row) => {
     const { months, imported, membership, delegated, ...p } = row
     if (delegated) p.admin = 1
-    const wins: Partial<Record<Mode, number>> = {}
-    for (const r of winRows.results) if (r.winner === p.id) wins[r.mode as Mode] = Number(r.wins)
     // Older databases accepted grades 1–8. Hide those until the player chooses a valid grade.
     if (!isSchoolGrade(p.grade)) p.grade = null
-    return { ...p, wins, older: remaining(row).length > 0 }
+    return { ...p, ...ratingFields(ratings, p.id), older: remaining(row).length > 0 }
   })
   const tasks = (allTasks.results as unknown as Task[]).map((t) => ({
     ...t,
@@ -235,22 +235,21 @@ function newCode() {
 }
 async function guestView(db: D1Database) {
   const version = await revision(db)
-  const [members, winRows, about] = await db.batch<Record<string, unknown>>([
-    db.prepare(
-      "SELECT id,handle,rapid,blitz,bullet,daily FROM players WHERE handle IS NOT NULL AND membership='active'",
-    ),
-    db.prepare(rankingSQL),
+  const [members, tournaments, about] = await db.batch<Record<string, unknown>>([
+    db.prepare("SELECT id,handle,rapid,blitz,bullet,daily FROM players WHERE membership='active'"),
+    db.prepare(ratingSQL),
     db.prepare(aboutSQL),
   ])
-  const players = members.results.map((m) => ({
-    ...m,
-    admin: 0,
-    synced: null,
-    older: false,
-    wins: Object.fromEntries(
-      winRows.results.filter((r) => r.winner === m.id).map((r) => [r.mode, r.wins]),
-    ),
-  }))
+  const ratings = tournamentRatings(tournaments.results)
+  const players = members.results
+    .filter((m) => m.handle || ratings.has(Number(m.id)))
+    .map((m) => ({
+      ...m,
+      admin: 0,
+      synced: null,
+      older: false,
+      ...ratingFields(ratings, Number(m.id)),
+    }))
   return {
     guest: true,
     about: aboutPage(about.results),

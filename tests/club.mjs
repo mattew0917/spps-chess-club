@@ -7,6 +7,7 @@ import { clubApi } from '../server/club.ts'
 import handler, { verifyUser } from '../server/index.ts'
 import { generateKeyPair, SignJWT } from 'jose'
 import { Chess } from 'chess.js'
+import { tournamentRatings } from '../server/elo.ts'
 import { examples } from '../lib/examples.ts'
 import { standings, display, rating } from '../lib/club.ts'
 import { bracket, drawSlots, maxPlayers } from '../lib/tournaments.ts'
@@ -135,12 +136,12 @@ await call({ ...profile, bio: 'y'.repeat(181) }, 400)
 await call({ ...profile, nickname: 'x'.repeat(29) }, 400)
 await call({ ...profile, avatar: 'unknown' }, 400)
 await call({ ...profile, favorite: 'invalid' }, 400)
-const edit = await call({ ...profile, handle: 'other', admin: true, wins: 40 })
+const edit = await call({ ...profile, handle: 'other', admin: true, ratings: { all: { elo: 3900 } } })
 const edited = edit.players.find((p) => p.id === member.self)
 assert.equal(edited.nickname, 'Endgame fan')
 assert.equal(edited.handle, 'two')
 assert.equal(edited.admin, 0)
-assert.deepEqual(edited.wins, {})
+assert.deepEqual(edited.ratings, {})
 assert.equal(edited.favorite, 'scotch')
 assert.equal(edited.avatar, 'rook')
 assert.equal(edit.players.find((p) => p.id === owner.self).nickname, null)
@@ -176,6 +177,46 @@ assert.equal(rating(john), 'Rapid 2000')
 assert.equal(rating({ blitz: 999, bullet: 1000 }), 'Blitz 999')
 assert.equal(rating({ daily: 1010 }), 'Daily 1010')
 assert.equal(rating({ rapid: 999 }, 'blitz'), 'Unrated')
+// Recorded brackets from before the Elo rollout use the same serialized format.
+const drawRow = (slots, winners, guest = 0, mode = 'rapid') => ({
+  mode,
+  data: JSON.stringify({
+    slots,
+    winners,
+    entrants: slots.filter(Boolean).map((id) => (id === guest ? { id, alias: 'Guest' } : { id })),
+  }),
+})
+const byeDraw = drawRow([1, 2, 3, null], { '0-0': 1, '1-0': 3 })
+const firstRoundOnly = drawRow([1, 2, 3, null], { '0-0': 1 })
+assert.equal(tournamentRatings([firstRoundOnly]).size, 0)
+const three = tournamentRatings([byeDraw])
+assert.deepEqual(three.get(3).all, { elo: 1217, games: 1, change: 17 })
+assert.deepEqual(three.get(1).all, { elo: 1199, games: 2, change: -17 })
+assert.equal(three.get(2).all.elo, 1184)
+const withGuest = tournamentRatings([drawRow([1, 2, 3, null], { '0-0': 1, '1-0': 3 }, 3)])
+assert.equal(withGuest.has(3), false)
+assert.equal(withGuest.get(1).all.elo, 1216)
+assert.equal(withGuest.get(2).all.elo, 1184)
+const mixed = tournamentRatings([
+  drawRow([1, 2], { '0-0': 1 }),
+  drawRow([1, 2], { '0-0': 1 }, 0, 'bullet'),
+])
+assert.deepEqual(mixed.get(1).all, { elo: 1231, games: 2, change: 15 })
+assert.equal(mixed.get(1).rapid.elo, 1216)
+assert.equal(mixed.get(1).bullet.elo, 1216)
+assert.equal(mixed.get(2).all.elo, 1169)
+const tied = [1, 2, 3, 4].map((id) => ({
+  id,
+  handle: null,
+  ratings: id === 4 ? {} : mixed.get(id === 3 ? 2 : 1),
+}))
+assert.deepEqual(
+  standings(tied).map((row) => row.rank),
+  [1, 1, 3, null],
+)
+console.log(
+  'PASS Elo math, upset weights, mixed formats, unranked accounts, ties, byes and guest exclusions',
+)
 for (let n = 2; n <= maxPlayers; n++) {
   const entrants = Array.from({ length: n }, (_, i) => ({ id: i + 1 }))
   const slots = drawSlots(entrants)
@@ -248,12 +289,14 @@ await call(tour('result', event, { match: first.key, winner: second.a }), 400)
 await call(tour('result', event, { match: '1-0', winner: first.a }), 400)
 await matchResult(first.key, first.a)
 await matchResult(second.key, second.b)
+assert.ok((await call()).players.every((p) => !p.ratings.all))
 await matchResult('1-0', first.a)
 assert.equal(event.status, 'finished')
 assert.equal((await readEvents()).tournaments.find((t) => t.id === event.id).status, 'finished')
 await matchResult(first.key, first.b)
 assert.equal(event.status, 'live')
 assert.equal(event.finished, null)
+assert.ok((await call()).players.every((p) => !p.ratings.all))
 assert.equal(bracket(event)[1][0].winner, null)
 assert.equal(bracket(event)[0][1].winner, second.b)
 await matchResult('1-0', second.b)
@@ -262,13 +305,53 @@ assert.equal(bracket(event)[1][0].winner, first.b)
 await matchResult('1-0', null)
 const cancelled = (await call(tour('cancel', event))).tournament
 assert.equal(cancelled.status, 'cancelled')
+
+// Keep the only member-vs-member game in a semifinal regardless of random seeding.
+// A guest winning the final must release that result without rating the final itself.
+const seeded = drawRow([owner.self, member.self, accepted.viewer, null], {}, accepted.viewer)
+const pending = query(
+  "INSERT INTO tournaments(title,mode,guests,status,created,data) VALUES('Guest final','rapid',1,'live',?,?) RETURNING id,version",
+)
+  .bind(now, seeded.data)
+  .first()
+const semifinal = (await call(tour('result', pending, { match: '0-0', winner: owner.self }))).tournament
+assert.ok((await call()).players.every((p) => !p.ratings.all))
+const guestFinal = (await call(tour('result', semifinal, { match: '1-0', winner: accepted.viewer })))
+  .tournament
+assert.deepEqual(
+  standings((await call()).players).map((r) => [r.p.id, r.elo, r.games]),
+  [
+    [owner.self, 1216, 1],
+    [member.self, 1184, 1],
+  ],
+)
+const reopened = (await call(tour('result', guestFinal, { match: '0-0', winner: member.self })))
+  .tournament
+assert.ok((await call()).players.every((p) => !p.ratings.all))
+const abandoned = (await call(tour('cancel', reopened))).tournament
+assert.ok((await call()).players.every((p) => !p.ratings.all))
+await call(tour('delete', abandoned))
+console.log('PASS member semifinal counts only after a guest final and is reversed on reopening')
+
 await call(tour('delete', direct), 400)
 await call(tour('delete', latest), 409)
 const signup = (await readEvents()).tournaments.find((t) => t.id === closed.id)
 await call(tour('delete', signup), 400)
 const finished = (await call(tour('result', direct, { match: '0-0', winner: direct.slots[0] })))
   .tournament
+const originalRanks = standings((await call()).players)
+assert.deepEqual(
+  originalRanks.map((r) => [r.p.id, r.elo, r.games]),
+  [
+    [direct.slots[0], 1216, 1],
+    [direct.slots[1], 1184, 1],
+  ],
+)
 identity = 'visitor'
+assert.deepEqual(
+  standings((await call()).players).map((r) => r.elo),
+  [1216, 1184],
+)
 await call(tour('delete', cancelled, { admin: true }), 403)
 identity = 'member'
 await call(tour('delete', finished), 403)
@@ -277,6 +360,13 @@ const correctedFinal = (await call(tour('result', finished, { match: '0-0', winn
   .tournament
 await call(tour('delete', finished), 409)
 const beforeDeletion = await call()
+assert.deepEqual(
+  standings(beforeDeletion.players).map((r) => [r.p.id, r.elo]),
+  [
+    [direct.slots[1], 1216],
+    [direct.slots[0], 1184],
+  ],
+)
 assert.equal((await call(tour('delete', correctedFinal))).deleted, direct.id)
 assert.notEqual(
   (await call(null, 200, '?since=' + beforeDeletion.revision)).revision,
@@ -295,11 +385,11 @@ assert.deepEqual(
 assert.deepEqual((await call()).games, beforeDeletion.games)
 await call(tour('delete', correctedFinal), 400)
 assert.deepEqual(
-  (await call()).players.map((p) => p.wins),
-  fresh.players.map((p) => p.wins),
+  (await call()).players.map((p) => p.ratings),
+  fresh.players.map((p) => p.ratings),
 )
 console.log(
-  'PASS grades and updates, rating order, random draws for 2–64, guest and member access, signup, winner corrections, history and standings isolation',
+  'PASS grades and updates, rating order, random draws for 2–64, guest and member access, signup, winner corrections, history and Elo recalculation',
 )
 
 // The configured owner delegates privileges independently of the original unique owner index.
@@ -491,23 +581,33 @@ fixture.two = [g1, g2, g3, g4]
 now += 10000
 let result = await call({ action: 'sync' })
 assert.deepEqual(
-  result.players.map((p) => p.wins),
-  [{ rapid: 1 }, { bullet: 1 }],
+  standings(result.players).map((p) => [p.rank, p.games, p.elo]),
+  [
+    [null, 0, 1200],
+    [null, 0, 1200],
+  ],
 )
 assert.equal(result.tasks[0].counts[member.self], 2)
 assert.equal(result.games.filter((g) => g.club).length, 3)
 identity = 'admin'
+const official = (await call(createEvent)).tournament
+await call(tour('result', official, { match: '0-0', winner: owner.self }))
+const afterFinal = (await call()).players.map((p) => p.ratings)
 for (let i = 0; i < 2; i++) {
   result = await call({ action: 'sync' })
   assert.deepEqual(
-    result.players.map((p) => p.wins),
-    [{ rapid: 1 }, { bullet: 1 }],
+    result.players.map((p) => p.ratings),
+    afterFinal,
   )
   assert.deepEqual(
-    standings(result.players).map((p) => p.rank),
-    [1, 1],
+    standings(result.players).map((p) => [p.rank, p.games, p.elo]),
+    [
+      [1, 1, 1216],
+      [2, 1, 1184],
+    ],
   )
   assert.equal(standings(result.players, 'rapid')[0].p.handle, 'one')
+  assert.ok(standings(result.players, 'bullet').every((row) => row.rank === null))
   assert.equal(result.tasks[0].counts[result.self], 4)
   assert.equal(result.games.length, 5)
 }
@@ -539,7 +639,16 @@ identity = 'admin'
 await call({ ...assignments, action: 'edit', target: 10, id: 1 })
 assert.equal((await call()).tasks[0].target, 10)
 assert.equal((await call({ action: 'delete', id: 1 })).tasks.length, 0)
-assert.equal(standings((await call({ action: 'disconnect' })).players)[0].wins, 0)
+const disconnected = await call({ action: 'disconnect' })
+assert.deepEqual(
+  disconnected.players.map((p) => p.ratings),
+  afterFinal,
+)
+assert.equal(standings(disconnected.players)[0].p.handle, null)
+assert.equal(standings(disconnected.players)[0].elo, 1216)
+console.log(
+  'PASS Chess.com imports, repeat sync, assignment credit and disconnect do not change club Elo',
+)
 Date.now = clock
 globalThis.fetch = originalFetch
 const cfg = {

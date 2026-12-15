@@ -2,6 +2,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Bell,
+  GitFork,
   GraduationCap,
   Pencil,
   MessageSquare,
@@ -95,6 +96,7 @@ async function request<T>(body?: RequestData, path = '') {
 const blankHistory = { games: [] as Game[], more: false }
 export default function ClubApp() {
   const [data, set] = useState<Club | null>(null)
+  const refreshRatings = useRef<() => void>(() => {})
   const [route, setRoute] = useState('dashboard')
   const [modal, show] = useState<Modal | null>(null),
     dia = useRef<HTMLDialogElement>(null)
@@ -186,6 +188,7 @@ export default function ClubApp() {
         checking = false
       }
     }
+    refreshRatings.current = refreshClub
     const interval = window.setInterval(refreshClub, 15000)
     window.addEventListener('focus', refreshClub)
     window.addEventListener('online', refreshClub)
@@ -335,7 +338,12 @@ export default function ClubApp() {
   )
   const events = club && area === 'tournaments' && (
     <Suspense fallback={<div className="loadingLine" role="status" aria-label="Loading tournaments" />}>
-      <Tournaments club={club} request={request} page={param} />
+      <Tournaments
+        club={club}
+        request={request}
+        page={param}
+        onResults={() => refreshRatings.current()}
+      />
     </Suspense>
   )
   const about = club && area === 'about' && (
@@ -558,7 +566,9 @@ export default function ClubApp() {
           <>
             <div className="pageHeading">
               <h1>Leaderboard</h1>
-              {connectAction}
+              <a className="outline" href="#tournaments">
+                <GitFork /> Tournaments
+              </a>
             </div>
             <Ranking
               club={club}
@@ -566,7 +576,7 @@ export default function ClubApp() {
               filter={format}
               setFilter={setFormat}
               busy={busy}
-              sync={asAdmin && ranks.length ? syncClub : undefined}
+              sync={asAdmin && ranks.some((r) => r.p.handle) ? syncClub : undefined}
             />
           </>
         ) : area === 'assignments' ? (
@@ -611,8 +621,11 @@ export default function ClubApp() {
                     {isMe && <span>Member #{player.id}</span>}
                     {rank && (
                       <>
-                        <span>Rank #{rank.rank}</span>
-                        <b>{rank.wins} club wins</b>
+                        <span>{rank.rank ? 'Rank #' + rank.rank : 'Unranked'}</span>
+                        <b>Club Elo {rank.elo}</b>
+                        <span>
+                          {rank.games} rated {rank.games === 1 ? 'match' : 'matches'}
+                        </span>
                       </>
                     )}
                   </div>
@@ -748,8 +761,8 @@ export default function ClubApp() {
                   />
                 </label>
                 <p className="hint">
-                  Use your own account. Chess.com’s public data does not verify ownership. Only wins
-                  against linked members after both join count toward your rank.
+                  Use your own account. Chess.com’s public data does not verify ownership. Linking tracks
+                  games and assignments. Your club Elo comes from tournaments.
                 </p>
                 <button className="primary wide" disabled={busy}>
                   <Link2 />
@@ -802,8 +815,8 @@ export default function ClubApp() {
               <>
                 <h2 id="dialog-heading">Chess.com account</h2>
                 <p>
-                  Connected as <b>@{self.handle}</b>. Sync to update your games, completed assignments
-                  and club rank. Chess.com may take time to publish a game.
+                  Connected as <b>@{self.handle}</b>. Sync to update your games, assignment progress and
+                  Chess.com ratings. Chess.com may take time to publish a game.
                 </p>
                 <div className="actions">
                   <button className="primary" disabled={busy} onClick={sync}>
@@ -820,8 +833,8 @@ export default function ClubApp() {
               <>
                 <h2 id="dialog-heading">Disconnect account?</h2>
                 <p>
-                  This removes your imported games and assignment progress. Your club ranking will reset.
-                  Reconnecting starts a new membership period.
+                  This removes your imported games and assignment progress. Your tournament results and
+                  club Elo will stay on your club account.
                 </p>
                 <div className="formActions">
                   <button className="outline" onClick={() => open('settings')}>

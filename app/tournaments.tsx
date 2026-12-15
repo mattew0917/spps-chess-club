@@ -241,8 +241,8 @@ function DeleteTournament({ t, run, busy }: { t: Tournament; run: Action; busy: 
             <>
               <p>
                 Delete <strong>{selected.title}</strong> from History for everyone? This permanently
-                removes its registrations, bracket and results. Chess.com games and club rankings will
-                stay the same.
+                removes its registrations, bracket and results. Club Elo will be recalculated without
+                this tournament. Chess.com games will stay the same.
               </p>
               <div className="formActions">
                 <button type="button" className="outline" onClick={close}>
@@ -597,7 +597,11 @@ function EventPage({
             <>
               {match ? (
                 <>
-                  <p>Choose the winner to advance.</p>
+                  <p>
+                    {t.entrants.some((e) => e.alias && (e.id === match.a || e.id === match.b))
+                      ? 'Guest matches are unrated. Any member matches count once the tournament is complete.'
+                      : 'This match counts toward club Elo once the tournament is complete.'}
+                  </p>
                   {[match.a!, match.b!].map((id) => (
                     <button
                       key={id}
@@ -614,6 +618,14 @@ function EventPage({
                       Clear result
                     </button>
                   )}
+                  {t.status === 'finished' &&
+                    winner !== match.winner &&
+                    (winner === null || affected.length > 0) && (
+                      <p className="resultWarning">
+                        Reopening this tournament removes it from club Elo until the final is decided
+                        again.
+                      </p>
+                    )}
                   {winner !== match.winner && affected.length > 0 && (
                     <p className="resultWarning">
                       This change clears {affected.length} later{' '}
@@ -629,7 +641,7 @@ function EventPage({
                       t.entrants.length +
                       ' players will be paired at random.'
                     : confirm.op === 'cancel'
-                      ? 'This ends play and saves the tournament in History as cancelled.'
+                      ? 'This ends play and saves the tournament in History as cancelled. Cancelled tournaments don’t count toward club Elo.'
                       : confirm.op === 'leave'
                         ? 'You can sign up again while registration is open.'
                         : 'Remove ' +
@@ -669,10 +681,12 @@ export default function Tournaments({
   club,
   request,
   page,
+  onResults,
 }: {
   club: Club
   request: Request
   page?: string
+  onResults: () => void
 }) {
   const [data, set] = useState<Events | null>(null)
   const [busy, work] = useState(false)
@@ -712,6 +726,7 @@ export default function Tournaments({
         version: event?.version,
         ...extra,
       })
+      if (op === 'result' || op === 'cancel' || op === 'delete') onResults()
       if ('deleted' in result) {
         set(
           (prev) =>

@@ -23,7 +23,7 @@ export function examples(now: number): Club & { history: Game[][] } {
     admin: i ? 0 : 1,
     synced: now,
     older: false,
-    wins: {},
+    ratings: {},
     rapid: 1292 - i * 16,
     blitz: 1171 + i * 32,
     bullet: 1025 + i * 13,
@@ -64,7 +64,6 @@ export function examples(now: number): Club & { history: Game[][] } {
         club: 1,
       })
     }
-    if (!draw) players[w].wins[mode] = (players[w].wins[mode] || 0) + 1
   }
   const hour = 3600000
   game(0, 2, 'rapid', now - 2 * hour)

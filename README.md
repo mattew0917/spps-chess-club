@@ -77,7 +77,7 @@ In **Firebase Authentication → Settings → Authorized domains**, add the host
 2. Choose your grade and check that **Admin** appears on the dashboard. If you land on the guest page, check the production `ADMIN_UID`, confirm you selected the right Firebase project, and reload the page.
 3. Select **Connect Chess.com** and enter your own public username. Account linking imports public game data and does not prove ownership of the handle.
 4. In **Admin**, choose **Create invite code**. Copy it immediately. The code is reusable for 30 days, and only its hash is stored. Use **Replace code** if you lose it or **Revoke** to stop new joins. Existing memberships stay active.
-5. Share the site link with guests. Give the separate code privately to members. After registration and email verification, they can enter it and choose their grade under **Join as a member**. They will appear on the leaderboard once they link Chess.com.
+5. Share the site link with guests. Give the separate code privately to members. After registration and email verification, they can enter it and choose their grade under **Join as a member**. They earn a rank after playing another member in a completed club tournament.
 6. Before inviting the whole club, use a second account to check that guests can practice, private profile details stay hidden and an invite unlocks member features.
 
 ### Navigation and About Us
@@ -102,9 +102,16 @@ Open **Tournaments** (on mobile, **Tournaments → Current tournaments**). As ad
 - For registration, choose **Open signups**. You can preselect members and optionally enable **Allow guests to sign up** for this event. Guests use a tournament alias. Registration gives them no other member permissions. The admin can remove entrants and draw the bracket when everyone is ready.
 - Draws use random single elimination with automatic first-round byes. After each game, select the match, choose its winner and save. The final sends the tournament to **History**. Cancelled events also stay there.
 - To correct a result, open the bracket, including from **History**, and select the match again. Clearing or changing its winner clears dependent results. An unfinished final moves the event back to **Current**.
-- The owner and admins can remove a completed or cancelled event from **Tournaments → History**. Choose the trash icon beside the event or **Delete** on its page. Check the name and confirm **Delete permanently**. This removes the tournament, registrations, bracket and results for everyone. It leaves Chess.com games and club standings intact.
+- The owner and admins can remove a completed or cancelled event from **Tournaments → History**. Choose the trash icon beside the event or **Delete** on its page. Check the name and confirm **Delete permanently**. This removes the tournament, registrations, bracket and results for everyone. It preserves imported Chess.com games and recalculates club Elo without that tournament.
 
-Only eligible Chess.com games between linked members count toward the club leaderboard. Recording a tournament result never awards a second win.
+### Tournament Elo
+
+The leaderboard uses the results saved by admins in completed club brackets. Each player starts at 1200 and earns a rank after a match against another member in a completed tournament. Admins count as members. A guest entry remains unrated even if that person later joins the club. Byes, unfinished and cancelled tournaments, friendlies and all Chess.com imports are excluded.
+
+- After the final, the server replays completed tournaments in finish order, breaking timestamp ties by event ID. Within each bracket it scores the rounds in order. The winner gains and the loser gives up the same rounded number of points, using standard Elo with K = 32. Equally rated opponents exchange 16 points.
+- **All formats** ranks players across every tournament format. A format filter shows a separate Elo calculated from that format alone. Players with equal Elo share a rank. **Last change** shows the latest individual rated match.
+- Corrections and deletions recalculate the affected ratings from the saved brackets. Reopening a finished tournament temporarily excludes every match in it. Its results count again when the final is recorded.
+- Ratings follow the club account. Connecting, changing or disconnecting a Chess.com handle does not change club Elo.
 
 ### Profiles and openings
 
@@ -137,7 +144,7 @@ To diagnose missing mail, open **Admin → Feedback inbox** and check the masked
 
 On the previous private site, open the admin avatar menu and choose **Export assignments**. On the new site, open **Admin → Import assignments → Choose export file** and select `spps-assignments.json`. Review the count and confirm. The upload preserves titles, instructions, game targets, formats and dates. It skips matching titles with the same start time. This export contains no user accounts or game records. Keep the file private.
 
-The new database starts with fresh memberships and progress. Users register again and reconnect their own Chess.com accounts. Recent games import on connection and older archives can be loaded from profiles. Club wins count from the time both players are linked in this deployment. Each game counts once, even if both players sync. Draws, outside opponents and Chess.com ratings do not add wins. Assignment progress counts games against any opponent in the specified format and time window after linking.
+The new database starts with fresh memberships and progress. Users register again and reconnect their own Chess.com accounts. Recent games import on connection and older archives can be loaded from profiles. Chess.com games and ratings are separate from tournament Elo. Assignment progress counts games against any opponent in the specified format and time window after linking.
 
 ### Updating and testing
 
