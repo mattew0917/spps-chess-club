@@ -116,7 +116,7 @@ From **Tournaments → History**, select a pairing and a game. Signed-in guests 
 
 ### Tournament Elo
 
-The leaderboard uses the results saved by admins in completed club brackets. Each player starts at 1200 and earns a rank after a match against another member in a completed tournament. Admins count as members. A guest entry remains unrated even if that person later joins the club. Byes, unfinished and cancelled tournaments, friendlies and all Chess.com imports are excluded.
+The leaderboard uses the results saved by admins in completed club brackets. Each player starts at 1000 and earns a rank after a match against another member in a completed tournament. Admins count as members. A guest entry remains unrated even if that person later joins the club. Byes, unfinished and cancelled tournaments, friendlies and all Chess.com imports are excluded.
 
 - After the final, the server replays completed tournaments in finish order, breaking timestamp ties by event ID. Within each bracket it rates every game in round and game order, including draws and tiebreaks. Standard Elo uses K = 32, with scores of 1, ½ or 0 for a win, draw or loss. Against an equal opponent a win earns 16 points. A draw between unequal players rewards the lower-rated player. Each transfer is rounded to whole points.
 - **All formats** ranks players across every tournament format. A format filter shows a separate Elo calculated from that format alone. Players with equal Elo share a rank. **Last change** shows the latest individual rated game.

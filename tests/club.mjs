@@ -192,21 +192,21 @@ const byeDraw = drawRow([1, 2, 3, null], { '0-0': 1, '1-0': 3 })
 const firstRoundOnly = drawRow([1, 2, 3, null], { '0-0': 1 })
 assert.equal(tournamentRatings([firstRoundOnly]).size, 0)
 const three = tournamentRatings([byeDraw])
-assert.deepEqual(three.get(3).all, { elo: 1217, games: 1, change: 17 })
-assert.deepEqual(three.get(1).all, { elo: 1199, games: 2, change: -17 })
-assert.equal(three.get(2).all.elo, 1184)
+assert.deepEqual(three.get(3).all, { elo: 1017, games: 1, change: 17 })
+assert.deepEqual(three.get(1).all, { elo: 999, games: 2, change: -17 })
+assert.equal(three.get(2).all.elo, 984)
 const withGuest = tournamentRatings([drawRow([1, 2, 3, null], { '0-0': 1, '1-0': 3 }, 3)])
 assert.equal(withGuest.has(3), false)
-assert.equal(withGuest.get(1).all.elo, 1216)
-assert.equal(withGuest.get(2).all.elo, 1184)
+assert.equal(withGuest.get(1).all.elo, 1016)
+assert.equal(withGuest.get(2).all.elo, 984)
 const mixed = tournamentRatings([
   drawRow([1, 2], { '0-0': 1 }),
   drawRow([1, 2], { '0-0': 1 }, 0, 'bullet'),
 ])
-assert.deepEqual(mixed.get(1).all, { elo: 1231, games: 2, change: 15 })
-assert.equal(mixed.get(1).rapid.elo, 1216)
-assert.equal(mixed.get(1).bullet.elo, 1216)
-assert.equal(mixed.get(2).all.elo, 1169)
+assert.deepEqual(mixed.get(1).all, { elo: 1031, games: 2, change: 15 })
+assert.equal(mixed.get(1).rapid.elo, 1016)
+assert.equal(mixed.get(1).bullet.elo, 1016)
+assert.equal(mixed.get(2).all.elo, 969)
 const tied = [1, 2, 3, 4].map((id) => ({
   id,
   handle: null,
@@ -323,8 +323,8 @@ const guestFinal = (await call(tour('result', semifinal, { match: '1-0', winner:
 assert.deepEqual(
   standings((await call()).players).map((r) => [r.p.id, r.elo, r.games]),
   [
-    [owner.self, 1216, 1],
-    [member.self, 1184, 1],
+    [owner.self, 1016, 1],
+    [member.self, 984, 1],
   ],
 )
 const reopened = (await call(tour('result', guestFinal, { match: '0-0', winner: member.self })))
@@ -385,8 +385,8 @@ console.log('PASS member semifinal counts only after a guest final and is revers
   assert.deepEqual(
     standings((await call()).players).map((r) => [r.elo, r.games]),
     [
-      [1231, 2],
-      [1169, 2],
+      [1031, 2],
+      [969, 2],
     ],
   )
   const timestamp = t.finished
@@ -411,8 +411,8 @@ console.log('PASS member semifinal counts only after a guest final and is revers
   assert.deepEqual(
     standings((await call()).players).map((r) => [r.elo, r.games]),
     [
-      [1214, 5],
-      [1186, 5],
+      [1014, 5],
+      [986, 5],
     ],
   )
   await score(1, a)
@@ -480,14 +480,14 @@ const originalRanks = standings((await call()).players)
 assert.deepEqual(
   originalRanks.map((r) => [r.p.id, r.elo, r.games]),
   [
-    [direct.slots[0], 1216, 1],
-    [direct.slots[1], 1184, 1],
+    [direct.slots[0], 1016, 1],
+    [direct.slots[1], 984, 1],
   ],
 )
 identity = 'visitor'
 assert.deepEqual(
   standings((await call()).players).map((r) => r.elo),
-  [1216, 1184],
+  [1016, 984],
 )
 await call(tour('delete', cancelled, { admin: true }), 403)
 identity = 'member'
@@ -500,8 +500,8 @@ const beforeDeletion = await call()
 assert.deepEqual(
   standings(beforeDeletion.players).map((r) => [r.p.id, r.elo]),
   [
-    [direct.slots[1], 1216],
-    [direct.slots[0], 1184],
+    [direct.slots[1], 1016],
+    [direct.slots[0], 984],
   ],
 )
 assert.equal((await call(tour('delete', correctedFinal))).deleted, direct.id)
@@ -720,8 +720,8 @@ let result = await call({ action: 'sync' })
 assert.deepEqual(
   standings(result.players).map((p) => [p.rank, p.games, p.elo]),
   [
-    [null, 0, 1200],
-    [null, 0, 1200],
+    [null, 0, 1000],
+    [null, 0, 1000],
   ],
 )
 assert.equal(result.tasks[0].counts[member.self], 2)
@@ -739,8 +739,8 @@ for (let i = 0; i < 2; i++) {
   assert.deepEqual(
     standings(result.players).map((p) => [p.rank, p.games, p.elo]),
     [
-      [1, 1, 1216],
-      [2, 1, 1184],
+      [1, 1, 1016],
+      [2, 1, 984],
     ],
   )
   assert.equal(standings(result.players, 'rapid')[0].p.handle, 'one')
@@ -782,7 +782,7 @@ assert.deepEqual(
   afterFinal,
 )
 assert.equal(standings(disconnected.players)[0].p.handle, null)
-assert.equal(standings(disconnected.players)[0].elo, 1216)
+assert.equal(standings(disconnected.players)[0].elo, 1016)
 console.log(
   'PASS Chess.com imports, repeat sync, assignment credit and disconnect do not change club Elo',
 )
