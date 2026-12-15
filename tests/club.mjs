@@ -12,6 +12,11 @@ import { standings, display, rating } from '../lib/club.ts'
 import { bracket, drawSlots, maxPlayers } from '../lib/tournaments.ts'
 import { runInNewContext } from 'node:vm'
 const sqlite = new DatabaseSync(':memory:')
+// Simulate the existing club database, whose original grade constraint was wider.
+sqlite.exec(`CREATE TABLE grades (
+  player INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+  grade INTEGER NOT NULL CHECK(grade BETWEEN 1 AND 12)
+)`)
 sqlite.exec(schema)
 function query(sql, params = []) {
   const statement = sqlite.prepare(sql)
@@ -72,7 +77,11 @@ assert.equal((await call()).guest, true)
 await call(assignments, 403)
 identity = 'admin'
 assert.equal((await call()).needsGrade, true)
-await call({ action: 'grade', grade: 13 }, 400)
+for (const grade of [1, 8, 9.5, '10', 13]) await call({ action: 'grade', grade }, 400)
+for (const grade of [9, 10, 11, 12]) {
+  const club = await call({ action: 'grade', grade })
+  assert.equal(club.players[0].grade, grade)
+}
 const owner = await call({ action: 'grade', grade: 11 })
 assert.equal(owner.players[0].admin, 1)
 const stale = (await call({ action: 'invite' })).code
@@ -91,6 +100,8 @@ for (const action of ['invite', 'sync', 'connect', 'older', 'create', 'membershi
   await call({ action, admin: 1 }, 403)
 await call({ action: 'join', code: stale, grade: 10 }, 400)
 await call({ action: 'join', code: valid }, 400)
+await call({ action: 'join', code: valid, grade: 8 }, 400)
+assert.equal((await call()).guest, true)
 const member = await call({ action: 'join', code: valid.toLowerCase(), grade: 10, admin: true })
 assert.equal(member.management, undefined)
 await call({ action: 'invite' }, 403)
@@ -100,6 +111,15 @@ await call({ action: 'delete', id: 1 }, 403)
 await call({ action: 'connect', handle: 'one' }, 400)
 now += 30000
 await call({ action: 'connect', handle: 'two' })
+query('UPDATE grades SET grade=8 WHERE player=?').bind(member.self).run()
+assert.equal((await call()).needsGrade, true)
+await call(null, 403, '?tournaments=1')
+identity = 'admin'
+assert.equal((await call()).players.find((p) => p.id === member.self).grade, null)
+identity = 'member'
+const corrected = await call({ action: 'grade', grade: 9 })
+assert.equal(corrected.players.find((p) => p.id === member.self).grade, 9)
+console.log('PASS G9–G12 grade choices, invitation validation and correction of older grades')
 // Existing players have no profile rows when a deployed club upgrades.
 sqlite.exec(schema)
 const profile = {
@@ -145,6 +165,7 @@ const versionBefore = (await call()).revision
 assert.deepEqual(await call(null, 200, '?since=' + versionBefore), { unchanged: true })
 await call({ ...newProfile, grade: '10' }, 400)
 await call({ ...newProfile, grade: 0 }, 400)
+await call({ ...newProfile, grade: 8 }, 400)
 await call(newProfile)
 identity = 'admin'
 const fresh = await call(null, 200, '?since=' + versionBefore)

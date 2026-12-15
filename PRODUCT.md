@@ -23,7 +23,7 @@ Students use personal and shared devices. The club relies on a verified Firebase
 
 ## Capabilities and Constraints
 
-Members and the administrator provide a grade. Club profiles are private to members. Guest entry into a tournament requires the administrator to enable guest registration for that event.
+Members and the administrator choose a grade from G9 through G12. Club profiles are private to members. Guest entry into a tournament requires the administrator to enable guest registration for that event.
 
 ## Brand Commitments
 

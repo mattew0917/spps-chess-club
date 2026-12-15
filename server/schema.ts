@@ -1,3 +1,5 @@
+import { schoolGrades } from '../lib/club.ts'
+
 // Each deployment can provision a new database. Schema creation is idempotent.
 const watched = [
   "INSERT ON players WHEN NEW.membership='active'",
@@ -101,7 +103,7 @@ CREATE TABLE IF NOT EXISTS invites (
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS grades (
  player INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
- grade INTEGER NOT NULL CHECK(grade BETWEEN 1 AND 12)
+ grade INTEGER NOT NULL CHECK(grade IN (${schoolGrades.join(',')}))
 );
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS tournaments (

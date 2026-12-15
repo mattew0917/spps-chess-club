@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOpen, Check, ChevronDown } from 'lucide-react'
-import { avatars, type Player } from '../lib/club'
+import { avatars, schoolGrades, type Player } from '../lib/club'
 import { openings } from '../lib/openings'
 import { Avatar } from './views'
 
@@ -15,9 +15,9 @@ export function GradeField({ value }: { value?: number | null }) {
           <option value="" disabled>
             Select your grade
           </option>
-          {Array.from({ length: 12 }, (_, i) => (
-            <option key={i} value={i + 1}>
-              Grade {i + 1}
+          {schoolGrades.map((grade) => (
+            <option key={grade} value={grade}>
+              Grade {grade}
             </option>
           ))}
         </select>

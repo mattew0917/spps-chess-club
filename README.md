@@ -89,7 +89,7 @@ Only eligible Chess.com games between linked members count toward the club leade
 
 ### Profiles and openings
 
-Members and the admin choose a grade from 1 to 12 when joining or on their first visit after the update. Only members and the admin see the grade, for example **John (G10)**. The rating beside a name uses Rapid, then Blitz, Bullet or Daily when no format is selected. A specific format shows its own rating or **Unrated**.
+Members and the admin choose a grade from 9 to 12. Anyone who previously selected a lower grade will be asked to choose again. Only members and the admin see the grade, for example **John (G10)**. The rating beside a name uses Rapid, then Blitz, Bullet or Daily when no format is selected. A specific format shows its own rating or **Unrated**.
 
 An open tab checks for club changes about every 15 seconds while visible and when you return. Changes to player information and tournaments appear without reloading a study board. Chess.com data still comes from the usual sync. The Worker creates the new D1 tables and triggers automatically on the existing database.
 

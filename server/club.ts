@@ -1,4 +1,12 @@
-import { avatars, modes, type Mode, type Player, type Game, type Task } from '../lib/club.ts'
+import {
+  avatars,
+  modes,
+  schoolGrades,
+  type Mode,
+  type Player,
+  type Game,
+  type Task,
+} from '../lib/club.ts'
 import { tournamentApi } from './tournaments.ts'
 import { openings } from '../lib/openings.ts'
 import { testEmail, sendFeedback, feedbackInbox, retryEmail, type MailConfig } from './feedback.ts'
@@ -15,11 +23,11 @@ export const reply = (value: unknown, status = 200) =>
 function ensure(test: unknown, message: string): asserts test {
   if (!test) throw new ClubError(message)
 }
+function isSchoolGrade(value: unknown): value is number {
+  return typeof value === 'number' && schoolGrades.includes(value)
+}
 function saveGrade(db: D1Database, id: number, grade: unknown) {
-  ensure(
-    typeof grade === 'number' && Number.isInteger(grade) && grade >= 1 && grade <= 12,
-    'Choose a grade from 1 to 12.',
-  )
+  ensure(isSchoolGrade(grade), 'Choose a grade from 9 to 12.')
   return db
     .prepare(
       'INSERT INTO grades(player,grade) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET grade=excluded.grade',
@@ -72,6 +80,8 @@ async function snapshot(db: D1Database, self: number, isAdmin: boolean) {
     const { months, imported, membership, ...p } = row
     const wins: Partial<Record<Mode, number>> = {}
     for (const r of winRows.results) if (r.winner === p.id) wins[r.mode as Mode] = Number(r.wins)
+    // Older databases accepted grades 1–8. Hide those until the player chooses a valid grade.
+    if (!isSchoolGrade(p.grade)) p.grade = null
     return { ...p, wins, older: remaining(row).length > 0 }
   })
   const tasks = (allTasks.results as unknown as Task[]).map((t) => ({
@@ -289,8 +299,11 @@ export async function clubApi(
         await saveGrade(db, current.id, b.grade).run()
         return reply(await snapshot(db, current.id, isAdmin))
       }
-      const grade = await db.prepare('SELECT grade FROM grades WHERE player=?').bind(current.id).first()
-      if (!grade) {
+      const row = await db
+        .prepare('SELECT grade FROM grades WHERE player=?')
+        .bind(current.id)
+        .first<{ grade: number }>()
+      if (!isSchoolGrade(row?.grade)) {
         if (
           post ||
           url.searchParams.has('inbox') ||
@@ -340,7 +353,7 @@ export async function clubApi(
         .toUpperCase()
         .replace(/[\s-]+/g, '')
       ensure(/^[A-Z2-9]{20}$/.test(code), 'Enter the complete invitation code.')
-      ensure(Number.isInteger(b.grade) && b.grade >= 1 && b.grade <= 12, 'Choose your grade.')
+      ensure(isSchoolGrade(b.grade), 'Choose a grade from 9 to 12.')
       const now = Date.now()
       const attempt = await db
         .prepare(
