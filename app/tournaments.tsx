@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   Shuffle,
+  Trash2,
   Trophy,
   UserPlus,
   Users,
@@ -217,6 +218,56 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   )
 }
 
+function DeleteTournament({ t, run, busy }: { t: Tournament; run: Action; busy: boolean }) {
+  const [selected, select] = useState<Tournament | null>(null)
+  const close = () => select(null)
+  return (
+    <>
+      <button
+        type="button"
+        className="deleteEvent"
+        disabled={busy}
+        aria-label={'Delete ' + t.title + ' from history'}
+        title="Delete from history"
+        onClick={() => select(t)}
+      >
+        <Trash2 aria-hidden="true" /> <span>Delete</span>
+      </button>
+      {selected && (
+        <Dialog title="Delete tournament?" close={close}>
+          {selected.version !== t.version ? (
+            <p>This tournament changed. Close this window and check the latest results.</p>
+          ) : (
+            <>
+              <p>
+                Delete <strong>{selected.title}</strong> from History for everyone? This permanently
+                removes its registrations, bracket and results. Chess.com games and club rankings will
+                stay the same.
+              </p>
+              <div className="formActions">
+                <button type="button" className="outline" onClick={close}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="primary red"
+                  disabled={busy}
+                  onClick={() => {
+                    close()
+                    run('delete', { id: selected.id, version: selected.version })
+                  }}
+                >
+                  Delete permanently
+                </button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      )}
+    </>
+  )
+}
+
 function DrawBoard({
   t,
   club,
@@ -392,6 +443,7 @@ function EventPage({
           <ArrowLeft />
           {archived(t) ? 'History' : 'Current tournaments'}
         </a>
+        {admin && archived(t) && <DeleteTournament t={t} run={run} busy={busy} />}
       </div>
       <section className="panel eventDetail">
         <div className="eventSummary">
@@ -651,13 +703,24 @@ export default function Tournaments({
     work(true)
     warn('')
     try {
-      const { viewer, tournament } = await request<{ viewer: number; tournament: Tournament }>({
+      const result = await request<
+        { viewer: number; tournament: Tournament } | { viewer: number; deleted: number }
+      >({
         action: 'tournament',
         op,
         id: event?.id,
         version: event?.version,
         ...extra,
       })
+      if ('deleted' in result) {
+        set(
+          (prev) =>
+            prev && { ...prev, tournaments: prev.tournaments.filter((t) => t.id !== result.deleted) },
+        )
+        if (location.hash === '#tournaments/' + result.deleted) location.replace('#tournaments/history')
+        return
+      }
+      const { viewer, tournament } = result
       set((prev) => ({
         viewer,
         tournaments: [tournament, ...(prev?.tournaments || []).filter((t) => t.id !== tournament.id)],
@@ -721,6 +784,14 @@ export default function Tournaments({
           run={run}
           busy={busy}
         />
+      ) : page && /^\d+$/.test(page) ? (
+        <section className="panel noEvents">
+          <h2>Tournament unavailable</h2>
+          <p>This tournament may have been deleted.</p>
+          <a className="link" href="#tournaments/history">
+            View tournament history <ChevronRight />
+          </a>
+        </section>
       ) : !list.length ? (
         <section className="panel noEvents">
           <Trophy />
@@ -743,41 +814,44 @@ export default function Tournaments({
           {list.map((t) => {
             const champion = bracket(t).at(-1)?.[0].winner
             return (
-              <a key={t.id} href={'#tournaments/' + t.id}>
-                <span className="eventIcon">
-                  {champion ? <Trophy /> : t.status === 'open' ? <Users /> : <GitFork />}
-                </span>
-                <div className="eventName">
-                  <h2>{t.title}</h2>
-                  <div className="eventMeta">
-                    <Clock3 />
-                    {label(t.mode)} · {t.entrants.length}{' '}
-                    {t.entrants.length === 1 ? 'player' : 'players'} · {date(t.finished || t.created)}
+              <div key={t.id} className="eventRow">
+                <a href={'#tournaments/' + t.id}>
+                  <span className="eventIcon">
+                    {champion ? <Trophy /> : t.status === 'open' ? <Users /> : <GitFork />}
+                  </span>
+                  <div className="eventName">
+                    <h2>{t.title}</h2>
+                    <div className="eventMeta">
+                      <Clock3 />
+                      {label(t.mode)} · {t.entrants.length}{' '}
+                      {t.entrants.length === 1 ? 'player' : 'players'} · {date(t.finished || t.created)}
+                    </div>
                   </div>
-                </div>
-                <div className="eventResult">
-                  {champion ? (
-                    <>
-                      <span className="muted">Champion</span>
-                      <Entrant t={t} club={club} id={champion} />
-                    </>
-                  ) : (
-                    <>
-                      <span className={'eventState ' + t.status}>{status[t.status]}</span>
-                      {t.status === 'open' && (
-                        <small>
-                          {t.entrants.some((e) => e.id === data.viewer)
-                            ? 'You’re registered'
-                            : t.guests
-                              ? 'Guests welcome'
-                              : 'Members only'}
-                        </small>
-                      )}
-                    </>
-                  )}
-                </div>
-                <ChevronRight className="muted" />
-              </a>
+                  <div className="eventResult">
+                    {champion ? (
+                      <>
+                        <span className="muted">Champion</span>
+                        <Entrant t={t} club={club} id={champion} />
+                      </>
+                    ) : (
+                      <>
+                        <span className={'eventState ' + t.status}>{status[t.status]}</span>
+                        {t.status === 'open' && (
+                          <small>
+                            {t.entrants.some((e) => e.id === data.viewer)
+                              ? 'You’re registered'
+                              : t.guests
+                                ? 'Guests welcome'
+                                : 'Members only'}
+                          </small>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  <ChevronRight className="muted" />
+                </a>
+                {admin && archived(t) && <DeleteTournament t={t} run={run} busy={busy} />}
+              </div>
             )
           })}
         </div>

@@ -260,7 +260,40 @@ await matchResult('1-0', second.b)
 await matchResult('1-0', first.b)
 assert.equal(bracket(event)[1][0].winner, first.b)
 await matchResult('1-0', null)
-assert.equal((await call(tour('cancel', event))).tournament.status, 'cancelled')
+const cancelled = (await call(tour('cancel', event))).tournament
+assert.equal(cancelled.status, 'cancelled')
+await call(tour('delete', direct), 400)
+await call(tour('delete', latest), 409)
+const signup = (await readEvents()).tournaments.find((t) => t.id === closed.id)
+await call(tour('delete', signup), 400)
+const finished = (await call(tour('result', direct, { match: '0-0', winner: direct.slots[0] })))
+  .tournament
+identity = 'visitor'
+await call(tour('delete', cancelled, { admin: true }), 403)
+identity = 'member'
+await call(tour('delete', finished), 403)
+identity = 'admin'
+const correctedFinal = (await call(tour('result', finished, { match: '0-0', winner: direct.slots[1] })))
+  .tournament
+await call(tour('delete', finished), 409)
+const beforeDeletion = await call()
+assert.equal((await call(tour('delete', correctedFinal))).deleted, direct.id)
+assert.notEqual(
+  (await call(null, 200, '?since=' + beforeDeletion.revision)).revision,
+  beforeDeletion.revision,
+)
+const remainingEvents = (await readEvents()).tournaments
+assert.ok(!remainingEvents.some((t) => t.id === direct.id))
+assert.deepEqual(
+  remainingEvents.find((t) => t.id === cancelled.id),
+  cancelled,
+)
+assert.deepEqual(
+  remainingEvents.find((t) => t.id === signup.id),
+  signup,
+)
+assert.deepEqual((await call()).games, beforeDeletion.games)
+await call(tour('delete', correctedFinal), 400)
 assert.deepEqual(
   (await call()).players.map((p) => p.wins),
   fresh.players.map((p) => p.wins),
@@ -313,6 +346,11 @@ const savedPage = await call(pageEdit)
 assert.equal(savedPage.about.body, pageEdit.body)
 assert.equal(savedPage.about.version, 1)
 await call({ ...pageEdit, body: 'old tab' }, 409)
+assert.equal((await call(tour('delete', cancelled))).deleted, cancelled.id)
+assert.ok(!(await readEvents()).tournaments.some((t) => t.id === cancelled.id))
+console.log(
+  'PASS owner and delegated admin history deletion, role and event restrictions, stale updates, refresh and unaffected games',
+)
 const adminDraw = await call({ ...createEvent, signup: true })
 assert.equal(adminDraw.tournament.status, 'open')
 identity = 'first-visitor'

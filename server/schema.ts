@@ -18,6 +18,7 @@ const watched = [
   'UPDATE ON club_about',
   'INSERT ON tournaments',
   'UPDATE ON tournaments',
+  'DELETE ON tournaments',
 ]
 export const schema = `CREATE TABLE IF NOT EXISTS players (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

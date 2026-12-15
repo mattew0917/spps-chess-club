@@ -4,7 +4,7 @@
 .eventSummary,
 .champion,
 .eventMeta,
-.eventList > a,
+.eventRow > a,
 .drawBar,
 .roundNav,
 .resultChoice {
@@ -28,6 +28,33 @@
 .eventTabs a[aria-current] {
   color: var(--blue);
   border-color: currentColor;
+}
+.eventRow,
+.eventBack {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.deleteEvent {
+  display: inline-flex;
+  gap: 7px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: #a3253b;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.deleteEvent:hover,
+.deleteEvent:focus-visible {
+  background: #ffeaec;
+}
+.eventRow .deleteEvent {
+  margin-right: calc(var(--pad) - 10px);
 }
 .eventBack {
   margin: -7px 0 14px;
@@ -65,17 +92,19 @@
 .noEvents p {
   max-width: 42ch;
 }
-.eventList > a {
+.eventRow > a {
+  flex: 1;
+  min-width: 0;
   gap: 20px;
   padding: 22px var(--pad);
 }
-.eventList > a + a {
+.eventRow + .eventRow {
   border-top: 1px solid var(--line);
 }
-.eventList > a:hover {
+.eventRow > a:hover {
   background: var(--sky);
 }
-.eventList > a:focus-visible {
+.eventRow > a:focus-visible {
   outline-offset: -4px;
 }
 .eventIcon {
@@ -525,19 +554,25 @@ button.pairing:hover {
     padding-bottom: 0;
     max-height: 67vh;
   }
-  .eventList > a {
+  .eventRow > a {
     gap: 10px;
+  }
+  .eventRow > a:has(+ .deleteEvent) {
+    padding-right: 6px;
+  }
+  .eventRow .deleteEvent span {
+    display: none;
   }
   .eventIcon {
     display: none;
   }
 }
 @media (max-width: 540px) {
-  .eventList > a {
+  .eventRow > a {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 20px;
   }
-  .eventList > a > svg {
+  .eventRow > a > svg {
     grid-column: 2;
     grid-row: 1/3;
   }

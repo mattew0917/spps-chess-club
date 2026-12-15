@@ -101,6 +101,19 @@ export async function tournamentApi(
   check(row, 'Tournament not found.')
   const event = unpack(row)
   if (!registration && event.version !== body.version) return conflict()
+  if (op === 'delete') {
+    check(
+      event.status === 'finished' || event.status === 'cancelled',
+      'Only tournaments in History can be deleted.',
+    )
+    const deleted = await db
+      .prepare(
+        "DELETE FROM tournaments WHERE id=? AND version=? AND status IN ('finished','cancelled') RETURNING id",
+      )
+      .bind(event.id, event.version)
+      .first<{ id: number }>()
+    return deleted ? reply({ viewer: viewer.id, deleted: deleted.id }) : conflict()
+  }
   if (registration || op === 'remove' || op === 'start') {
     if (viewer.guest && !event.guests) return denied()
     check(event.status === 'open', 'Registration is closed.')

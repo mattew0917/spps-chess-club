@@ -13,6 +13,7 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 | View tournament brackets and history | Yes | Yes | Yes |
 | Enter a tournament during open signups | If enabled | Yes | Yes |
 | Create tournaments, manage signups, draw brackets and change results | — | — | Yes |
+| Delete a completed or cancelled tournament from History | — | — | Yes |
 | Edit your own profile and read members’ bios | — | Yes | Yes |
 | Submit feedback | — | Yes | Yes |
 | Read feedback, retry email and access email controls | — | — | Owner only |
@@ -101,6 +102,7 @@ Open **Tournaments** (on mobile, **Tournaments → Current tournaments**). As ad
 - For registration, choose **Open signups**. You can preselect members and optionally enable **Allow guests to sign up** for this event. Guests use a tournament alias. Registration gives them no other member permissions. The admin can remove entrants and draw the bracket when everyone is ready.
 - Draws use random single elimination with automatic first-round byes. After each game, select the match, choose its winner and save. The final sends the tournament to **History**. Cancelled events also stay there.
 - To correct a result, open the bracket, including from **History**, and select the match again. Clearing or changing its winner clears dependent results. An unfinished final moves the event back to **Current**.
+- The owner and admins can remove a completed or cancelled event from **Tournaments → History**. Choose the trash icon beside the event or **Delete** on its page. Check the name and confirm **Delete permanently**. This removes the tournament, registrations, bracket and results for everyone. It leaves Chess.com games and club standings intact.
 
 Only eligible Chess.com games between linked members count toward the club leaderboard. Recording a tournament result never awards a second win.
 
