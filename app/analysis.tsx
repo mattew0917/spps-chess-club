@@ -1,6 +1,6 @@
 'use client'
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { Chess, DEFAULT_POSITION, type Square } from 'chess.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Chess, DEFAULT_POSITION, type Move } from 'chess.js'
 import {
   ChevronsLeft,
   ChevronsRight,
@@ -10,6 +10,7 @@ import {
   Upload,
   Plus,
   GitBranch,
+  BookOpen,
   ArrowLeft,
   Star,
   Square as Only,
@@ -19,6 +20,10 @@ import {
   Check,
 } from 'lucide-react'
 import type { Game } from '../lib/club'
+import { useBoard } from './board'
+import { bookEntries } from '../lib/book'
+import { ideaFor } from '../lib/review'
+import { MaiaComparison, useMaia, useSetting } from './maia'
 import { useStockfish } from './engine'
 import {
   treeFor,
@@ -32,14 +37,6 @@ import {
   type Grade,
 } from '../lib/review'
 import { playMove, playReplay, SoundToggle } from './board-sounds'
-const pieces: Record<string, string> = {
-  p: 'pawn',
-  n: 'knight',
-  b: 'bishop',
-  r: 'rook',
-  q: 'queen',
-  k: 'king',
-}
 type Line = {
   source: string
   start: string
@@ -52,7 +49,9 @@ function Mark({ grade }: { grade: Grade }) {
   const [label, symbol] = grades[grade]
   return (
     <span className={'mark ' + grade} title={label} aria-label={label}>
-      {grade === 'best' ? (
+      {grade === 'book' ? (
+        <BookOpen />
+      ) : grade === 'best' ? (
         <Star fill="currentColor" />
       ) : grade === 'excellent' ? (
         <Check />
@@ -113,19 +112,6 @@ export default function Analysis({
         : Math.min(initial?.moves.length || 0, 14),
   )
   const [flip, rotate] = useState(game?.color === 'black')
-  const [source, choose] = useState<Square | null>(null)
-  const gesture = useRef<{
-    pointer: number
-    from: Square
-    x: number
-    y: number
-    moving: boolean
-    size: number
-  } | null>(null)
-  const suppressClick = useRef(false)
-  const [dragged, lift] = useState<Square | null>(null)
-  const preview = useRef<HTMLSpanElement>(null)
-  const [promotion, promote] = useState<Square | null>(null)
   const [error, warn] = useState(
     initial ? '' : 'This game could not be read. Try importing another PGN.',
   )
@@ -141,13 +127,37 @@ export default function Analysis({
   const chess = useMemo(() => replay(current, n), [current, n])
   const ended = chess.isGameOver(),
     turn = chess.turn() === 'w' ? 'White' : 'Black'
-  const { report, reports, failed, restart } = useStockfish(tree, id, ended)
+  const [compare, setCompare] = useSetting('compare', false)
+  const [rating, setRating] = useSetting('rating', 1500)
+  const maia = useMaia(compare, !ended ? tree[id].fen : null, rating)
+  const guess = maia.moves?.[0]?.san
+  const candidate = useMemo(
+    () => (guess ? new Chess(tree[id].fen).move(guess).after : undefined),
+    [tree, id, guess],
+  )
+  const { report, reports, failed, restart } = useStockfish(tree, id, ended, candidate)
+  const entries = useMemo(() => bookEntries(tree), [tree])
+  const entry = entries[id]
   const before = reports.get(tree[tree[id].parent].fen),
     after = reports.get(tree[id].fen)
-  const feedback = useMemo(
+  const review = useMemo(
     () => (id && before && after ? explain(before, after, tree[id].san) : null),
     [id, tree, before, after],
   )
+  const feedback = useMemo(() => {
+    if (!entry) return review
+    const idea = entry.idea || ideaFor(tree[tree[id].parent].fen, tree[id].san)
+    const risk = review && ['blunder', 'mistake', 'inaccuracy'].includes(review.grade)
+    return { grade: 'book' as const, text: idea, detail: risk ? review.text : '' }
+  }, [entry, review, tree, id])
+  function insert(next: Move, parent = id) {
+    const moved = addMove(tree, parent, next)
+    updateTree(moved.tree)
+    select(moved.id)
+    setN(moved.tree[moved.id].ply)
+    playMove(next.san)
+  }
+  const board = useBoard(chess, flip, true, insert, feedback ? <Mark grade={feedback.grade} /> : null)
   const completed = tree
     .slice(1)
     .filter((node) => reports.has(node.fen) && reports.has(tree[node.parent].fen)).length
@@ -155,7 +165,13 @@ export default function Analysis({
     const node = tree[target]
     const a = reports.get(tree[node.parent].fen),
       b = reports.get(node.fen)
-    const grade = target === id ? feedback?.grade : a && b ? assess(a, b, node.san) : undefined
+    const grade = entries[target]
+      ? 'book'
+      : target === id
+        ? feedback?.grade
+        : a && b
+          ? assess(a, b, node.san)
+          : undefined
     return (
       <button
         className={target === id ? 'current' : ''}
@@ -167,87 +183,17 @@ export default function Analysis({
       </button>
     )
   }
-  const squares = chess
-    .board()
-    .flat()
-    .map((_, i) => ('abcdefgh'[i % 8] + (8 - Math.floor(i / 8))) as Square)
-  if (flip) squares.reverse()
-  const last = useMemo(() => chess.history({ verbose: true }).at(-1), [chess])
-  const legal = source ? chess.moves({ square: source, verbose: true }) : []
-  function finishDrag() {
-    gesture.current = null
-    lift(null)
-    if (preview.current) preview.current.hidden = true
-  }
-  function beginDrag(event: PointerEvent<HTMLButtonElement>, from: Square) {
-    if (!event.isPrimary || event.button !== 0 || gesture.current) return
-    suppressClick.current = false
-    if (promotion || chess.get(from)?.color !== chess.turn()) return
-    const el = event.currentTarget
-    el.setPointerCapture(event.pointerId)
-    gesture.current = {
-      pointer: event.pointerId,
-      from,
-      x: event.clientX,
-      y: event.clientY,
-      moving: false,
-      size: el.getBoundingClientRect().width,
-    }
-  }
-  function movePiece(event: PointerEvent<HTMLButtonElement>) {
-    const drag = gesture.current,
-      ghost = preview.current
-    if (!drag || drag.pointer !== event.pointerId || !ghost) return
-    if (!drag.moving) {
-      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return
-      drag.moving = suppressClick.current = true
-      const piece = chess.get(drag.from)!
-      ghost.className =
-        'board-piece floating-piece ' +
-        pieces[piece.type] +
-        ' ' +
-        (piece.color === 'w' ? 'white' : 'black')
-      ghost.style.width = ghost.style.height = drag.size + 'px'
-      ghost.hidden = false
-      lift(drag.from)
-      choose(drag.from)
-    }
-    ghost.style.transform =
-      'translate3d(' +
-      (event.clientX - drag.size / 2) +
-      'px,' +
-      (event.clientY - drag.size / 2) +
-      'px,0)'
-  }
-  function dropPiece(event: PointerEvent<HTMLButtonElement>) {
-    const drag = gesture.current
-    if (!drag || drag.pointer !== event.pointerId) return
-    finishDrag()
-    if (!drag.moving) return
-    const bounds = event.currentTarget.parentElement!.getBoundingClientRect()
-    const file = Math.floor(((event.clientX - bounds.left) * 8) / bounds.width)
-    const rank = Math.floor(((event.clientY - bounds.top) * 8) / bounds.height)
-    if (file < 0 || file >= 8 || rank < 0 || rank >= 8) {
-      choose(null)
-      return
-    }
-    play(drag.from, squares[rank * 8 + file])
-  }
   function jump(target: number) {
-    finishDrag()
+    board.clear()
     if (target !== id) playMove(tree[target].san)
     select(target)
     setN(tree[target].ply)
-    choose(null)
-    promote(null)
   }
   function go(value: number) {
-    finishDrag()
+    board.clear()
     const next = Math.max(0, Math.min(value, current.moves.length))
     playReplay(current.moves, n, next)
     setN(next)
-    choose(null)
-    promote(null)
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -255,7 +201,8 @@ export default function Analysis({
         dialog.current?.open ||
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLInputElement ||
-        promotion
+        e.target instanceof HTMLSelectElement ||
+        board.promotion
       )
         return
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -270,36 +217,13 @@ export default function Analysis({
       box.scrollTop +=
         btn.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2 + 18
     return () => window.removeEventListener('keydown', key)
-  }, [n, current, promotion])
-  function play(from: Square, to: Square, piece?: string) {
-    if (!piece && chess.moves({ square: from, verbose: true }).some((m) => m.to === to && m.promotion)) {
-      choose(from)
-      promote(to)
-      return
-    }
-    try {
-      const next = new Chess(chess.fen()).move({ from, to, promotion: piece })
-      const moved = addMove(tree, id, next)
-      updateTree(moved.tree)
-      select(moved.id)
-      setN(n + 1)
-      playMove(next.san)
-    } catch {}
-    choose(null)
-    promote(null)
-  }
-  function squareClick(s: Square) {
-    if (chess.get(s)?.color === chess.turn()) choose(source === s ? null : s)
-    else if (source) play(source, s)
-  }
+  }, [n, current, board.promotion])
   function replace(next: Line) {
-    finishDrag()
+    board.clear()
     setLine(next)
     updateTree(treeFor(next.start, next.moves, next.source))
     select(0)
     setN(0)
-    choose(null)
-    promote(null)
     warn('')
     rotate(false)
     dialog.current?.close()
@@ -341,72 +265,14 @@ export default function Analysis({
         </div>
       </div>
       {!dialog.current?.open && error && <p className="error">{error}</p>}
-      <div className="cg-wrap" aria-hidden="true">
-        <span ref={preview} hidden />
-      </div>
+      {board.ghost}
       <div className="review-grid">
         <div className="board-section">
           <div className="boardName">
             <span className={'disc ' + (flip ? 'white' : 'black')} />
             {flip ? line.white : line.black}
           </div>
-          <div className="cg-wrap chessboard" aria-label="Chessboard">
-            {squares.map((s, i) => {
-              const piece = chess.get(s),
-                color = piece?.color === 'w' ? 'white' : 'black',
-                valid = legal.some((m) => m.to === s)
-              return (
-                <button
-                  aria-label={
-                    s +
-                    (piece ? ' ' + color + ' ' + pieces[piece.type] : '') +
-                    (valid ? ' legal move' : '')
-                  }
-                  key={s}
-                  className={
-                    'sq ' +
-                    ((i + Math.floor(i / 8)) % 2 ? 'dark' : '') +
-                    (source === s ? ' selected' : '') +
-                    (last && (s === last.to || s === last.from) ? ' last' : '') +
-                    (valid ? ' valid' : '') +
-                    (valid && piece ? ' capture' : '')
-                  }
-                  onClick={(e) => {
-                    if (e.detail === 0 || !suppressClick.current) squareClick(s)
-                    suppressClick.current = false
-                  }}
-                  draggable={false}
-                  data-movable={piece?.color === chess.turn() || undefined}
-                  onPointerDown={(e) => beginDrag(e, s)}
-                  onPointerMove={movePiece}
-                  onPointerUp={dropPiece}
-                  onPointerCancel={finishDrag}
-                  onLostPointerCapture={() => {
-                    if (gesture.current) finishDrag()
-                  }}
-                >
-                  {i % 8 === 0 && <small className="rowNum">{s[1]}</small>}
-                  {i >= 56 && <small className="colNum">{s[0]}</small>}
-                  {last?.to === s && feedback && dragged !== s && !source && (
-                    <Mark grade={feedback.grade} />
-                  )}
-                  {piece && dragged !== s && (
-                    <span className={'board-piece ' + pieces[piece.type] + ' ' + color} />
-                  )}
-                </button>
-              )
-            })}
-            {promotion && source && (
-              <div className="promote">
-                {['q', 'r', 'b', 'n'].map((v) => (
-                  <button key={v} onClick={() => play(source, promotion, v)}>
-                    {pieces[v]}
-                  </button>
-                ))}
-                <button onClick={() => promote(null)}>Cancel</button>
-              </div>
-            )}
-          </div>
+          {board.squares}
           <div className="boardName">
             <span className={'disc ' + (flip ? 'black' : 'white')} />
             {flip ? line.black : line.white}
@@ -481,29 +347,33 @@ export default function Analysis({
           </div>
           {n > 0 && (
             <div className="panel coach" aria-live="polite">
-              {feedback && before && after ? (
+              {feedback ? (
                 <>
                   <div className="row">
                     <Mark grade={feedback.grade} />
                     <h2>
                       {tree[id].san} · {grades[feedback.grade][0]}
                     </h2>
-                    <span className="push">
-                      {before.score} → {after.score}
-                    </span>
+                    {before && after && (
+                      <span className="push">
+                        {before.score} → {after.score}
+                      </span>
+                    )}
                   </div>
+                  {entry && (
+                    <p className="bookName">
+                      {entry.id ? <a href={'#openings/' + entry.id}>{entry.name}</a> : entry.name}
+                    </p>
+                  )}
                   <p>{feedback.text}</p>
-                  {before.variation[0] && before.variation[0] !== tree[id].san && (
+                  {feedback.detail && <p className="followLine">{feedback.detail}</p>}
+                  {before?.variation[0] && before.variation[0] !== tree[id].san && (
                     <button
                       className="link"
                       onClick={() => {
                         const suggestion = new Chess(before.fen).move(before.variation[0])
-                        const next = addMove(tree, tree[id].parent, suggestion)
-                        updateTree(next.tree)
-                        select(next.id)
-                        playMove(suggestion.san)
-                        choose(null)
-                        promote(null)
+                        board.clear()
+                        insert(suggestion, tree[id].parent)
                       }}
                     >
                       <GitBranch />
@@ -518,6 +388,21 @@ export default function Analysis({
               )}
             </div>
           )}
+          <MaiaComparison
+            active={compare}
+            toggle={setCompare}
+            data={maia}
+            rating={rating}
+            change={setRating}
+            report={report}
+            evaluated={candidate ? reports.get(candidate) : undefined}
+            ended={ended}
+            fen={tree[id].fen}
+            play={(san) => {
+              board.clear()
+              insert(new Chess(tree[id].fen).move(san))
+            }}
+          />
           <div className="panel moveSheet">
             <div className="panelTop">
               <h2>Moves</h2>
@@ -612,8 +497,9 @@ export default function Analysis({
               ))}
             </div>
             <p className="hint">
-              Grades estimate how much the move changed your chances using a quick Stockfish search. The
-              deeper live line can differ. Positive scores favor White.
+              Book marks moves in known opening lines. Other grades estimate how much the move changed
+              your chances using a quick Stockfish search. The deeper live line can differ. Positive
+              scores favor White.
             </p>
           </details>
           <p className="hint">

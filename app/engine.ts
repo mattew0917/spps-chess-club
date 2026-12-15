@@ -29,12 +29,14 @@ function decode(fen: string, msg: string): Report | null {
 
 // One worker per board. Prioritize the positions either side of the selected
 // move, then grade the rest at a consistent depth without blocking navigation.
-export function useStockfish(tree: Tree, id: number, ended: boolean) {
+export function useStockfish(tree: Tree, id: number, ended: boolean, candidate?: string) {
   const [failed, fail] = useState(false),
     [retry, reset] = useState(0)
   const [reports, set] = useState<Map<string, Report>>(() => new Map())
   const [live, show] = useState<Report | null>(null)
-  const schedule = useRef<((tree: Tree, id: number, ended: boolean) => void) | null>(null)
+  const schedule = useRef<((tree: Tree, id: number, ended: boolean, candidate?: string) => void) | null>(
+    null,
+  )
   useEffect(() => {
     let worker: Worker,
       ready = false,
@@ -115,7 +117,7 @@ export function useStockfish(tree: Tree, id: number, ended: boolean) {
         }
       }
       worker.postMessage('uci')
-      schedule.current = (tree, id, ended) => {
+      schedule.current = (tree, id, ended, candidate) => {
         const node = tree[id]
         selected = node.fen
         if (cache.size > 1700) {
@@ -132,7 +134,11 @@ export function useStockfish(tree: Tree, id: number, ended: boolean) {
         show(deep.get(selected) ?? cache.get(selected) ?? null)
         const fens = [...new Set([selected, tree[node.parent].fen, ...tree.map((m) => m.fen)])]
         queue = fens.map((fen) => ({ fen, depth: 11 }))
-        if (!ended) queue.splice(2, 0, { fen: selected, depth: 15 })
+        if (!ended)
+          queue.splice(2, 0, ...(candidate ? [{ fen: candidate, depth: 11 }] : []), {
+            fen: selected,
+            depth: 15,
+          })
         if (active && active !== selected && active !== tree[node.parent].fen && !interrupted) {
           interrupted = true
           worker.postMessage('stop')
@@ -151,9 +157,9 @@ export function useStockfish(tree: Tree, id: number, ended: boolean) {
     }
   }, [retry])
   useEffect(() => {
-    const timer = setTimeout(() => schedule.current?.(tree, id, ended), 65)
+    const timer = setTimeout(() => schedule.current?.(tree, id, ended, candidate), 65)
     return () => clearTimeout(timer)
-  }, [tree, id, ended, retry])
+  }, [tree, id, ended, retry, candidate])
   const fen = tree[id].fen
   return {
     reports,

@@ -46,13 +46,14 @@ import {
   dateTime,
   Format,
 } from './views'
-import Analysis from './analysis'
 import { ClubHeader } from './navigation'
 import { About } from './about'
 import AdminEmail from './admin-email'
 import { ProfileEditor, ProfileDetails, GradeField } from './profile'
 import { FeedbackPage, FeedbackInbox } from './feedback'
 const Tournaments = lazy(() => import('./tournaments'))
+const Analysis = lazy(() => import('./analysis'))
+const Practice = lazy(() => import('./practice'))
 const Openings = lazy(() => import('./openings'))
 
 type Modal =
@@ -333,11 +334,20 @@ export default function ClubApp() {
         'assignments',
       )
   }
-  const library = area === 'openings' && (
-    <Suspense fallback={<div className="loadingLine" role="status" aria-label="Loading openings" />}>
-      <Openings slug={param} analyze={analyze} />
-    </Suspense>
-  )
+  const library =
+    area === 'maia' ? (
+      <Suspense
+        fallback={<div className="loadingLine" role="status" aria-label="Loading practice board" />}
+      >
+        <Practice analyze={analyze} />
+      </Suspense>
+    ) : (
+      area === 'openings' && (
+        <Suspense fallback={<div className="loadingLine" role="status" aria-label="Loading openings" />}>
+          <Openings slug={param} analyze={analyze} />
+        </Suspense>
+      )
+    )
   const events = club && area === 'tournaments' && (
     <Suspense fallback={<div className="loadingLine" role="status" aria-label="Loading tournaments" />}>
       <Tournaments
@@ -400,7 +410,13 @@ export default function ClubApp() {
           library ||
           events ||
           about ||
-          (area === 'analysis' && <Analysis key={version} game={position} />)
+          (area === 'analysis' && (
+            <Suspense
+              fallback={<div className="loadingLine" role="status" aria-label="Loading analysis" />}
+            >
+              <Analysis key={version} game={position} />
+            </Suspense>
+          ))
         }
       />
     )
@@ -609,7 +625,11 @@ export default function ClubApp() {
             busy={busy}
           />
         ) : area === 'analysis' ? (
-          <Analysis key={version} game={position} onHistory={() => profile(me)} />
+          <Suspense
+            fallback={<div className="loadingLine" role="status" aria-label="Loading analysis" />}
+          >
+            <Analysis key={version} game={position} onHistory={() => profile(me)} />
+          </Suspense>
         ) : area === 'profile' && player ? (
           <>
             <div className="pageHeading profile">

@@ -1,4 +1,4 @@
-import { Chess, type Move } from 'chess.js'
+import { Chess, SQUARES, type Move, type Square } from 'chess.js'
 import { fenHeader, moveNumber } from './notation.ts'
 
 export type StudyNode = { parent: number; children: number[]; fen: string; san: string; ply: number }
@@ -163,6 +163,7 @@ export function finalReport(chess: Chess): Report {
   }
 }
 export const grades = {
+  book: ['Book move', ''],
   best: ['Best', '★'],
   excellent: ['Excellent', '✓'],
   good: ['Good', '+'],
@@ -262,74 +263,290 @@ function purpose(m: Move, board: Chess) {
     return 'The ' + piece[m.piece] + ' leaves an attacked square and reaches safety on ' + m.to + '.'
   return ''
 }
+function coordinates(list: string[]) {
+  return list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list.at(-1) : list[0]
+}
+// Describe facts about the position independently of the engine score. This
+// is also used during practice, without running Stockfish or revealing hints.
+export function ideaFor(fen: string, san: string) {
+  const previous = new Chess(fen),
+    board = new Chess(fen)
+  const m = board.move(san)
+  const first = purpose(m, board)
+  if (board.isCheckmate()) return first
+  if (board.isStalemate())
+    return 'Stalemate. The side to move has no legal move and the king is not in check, so the game is drawn.'
+  if (board.isDraw()) return 'The move leaves a drawn position.'
+  const us = m.color,
+    them = board.turn()
+  const what = 'The ' + piece[m.piece]
+  const controls = (square: Square) => board.attackers(square, us).includes(m.to)
+  const additions: string[] = []
+  if (previous.inCheck())
+    additions.push(
+      m.piece === 'k'
+        ? 'The king steps out of check.'
+        : 'This answers the check without moving the king.',
+    )
+  if (m.isKingsideCastle() || m.isQueensideCastle())
+    additions.push(
+      'The rook now occupies ' +
+        (m.isKingsideCastle() ? 'f' : 'd') +
+        m.from[1] +
+        ', closer to the central files.',
+    )
+  if (m.captured && board.isAttacked(m.to, them)) {
+    const recapture = board.moves({ verbose: true }).find((r) => r.to === m.to && r.captured)
+    if (recapture) additions.push('Watch for ' + recapture.san + ', which recaptures on ' + m.to + '.')
+  }
+  const hit = board
+    .board()
+    .flat()
+    .filter(
+      (p) =>
+        p &&
+        p.color === them &&
+        p.type !== 'k' &&
+        controls(p.square) &&
+        !previous.attackers(p.square, us).includes(m.from),
+    )
+    .sort((a, b) => worth[b!.type] - worth[a!.type])[0]
+  if (hit && !first.includes(hit.square))
+    additions.push(
+      what +
+        ' now attacks the ' +
+        piece[hit.type] +
+        ' on ' +
+        hit.square +
+        (board.isAttacked(hit.square, them) ? '.' : ', which has no defender.'),
+    )
+  const defended = board
+    .board()
+    .flat()
+    .find(
+      (p) =>
+        p &&
+        p.color === us &&
+        p.type !== 'k' &&
+        board.isAttacked(p.square, them) &&
+        controls(p.square) &&
+        !previous.attackers(p.square, us).includes(m.from),
+    )
+  if (defended)
+    additions.push(
+      'It adds a defender to the ' +
+        piece[defended.type] +
+        ' on ' +
+        defended.square +
+        ', which is under attack.',
+    )
+  const center = (['d4', 'e4', 'd5', 'e5'] as Square[]).filter(
+    (s) => controls(s) && !previous.attackers(s, us).includes(m.from),
+  )
+  if (center.length && !first.includes('controls'))
+    additions.push('From ' + m.to + ' it helps control ' + coordinates(center) + ' in the center.')
+  if (m.piece === 'p') {
+    const line = board
+      .board()
+      .flat()
+      .find(
+        (p) =>
+          p &&
+          p.color === us &&
+          'bqr'.includes(p.type) &&
+          board.attackers(m.from, us).includes(p.square),
+      )
+    if (line) {
+      const newReach = SQUARES.filter(
+        (s) =>
+          board.attackers(s, us).includes(line.square) &&
+          !previous.attackers(s, us).includes(line.square),
+      )
+      if (newReach.length)
+        additions.push(
+          'Clearing ' +
+            m.from +
+            ' also opens a line for the ' +
+            piece[line.type] +
+            ' on ' +
+            line.square +
+            ' toward ' +
+            newReach.at(-1) +
+            '.',
+        )
+    }
+  }
+  if (
+    m.piece === 'r' &&
+    !board
+      .board()
+      .flat()
+      .some((p) => p?.type === 'p' && p.square[0] === m.to[0])
+  )
+    additions.push('There are no pawns on the ' + m.to[0] + '-file, so the rook has an open file.')
+  const guards = board.attackers(m.to, us)
+  if (guards.length && m.piece !== 'k')
+    additions.push(
+      'The ' +
+        piece[board.get(guards[0])!.type] +
+        ' on ' +
+        guards[0] +
+        ' protects the ' +
+        piece[m.piece] +
+        ' on ' +
+        m.to +
+        '.',
+    )
+  if (!additions.length) {
+    const newly = SQUARES.filter((s) => controls(s) && !previous.attackers(s, us).includes(m.from))
+    if (newly.length)
+      additions.push('The ' + piece[m.piece] + ' now covers ' + coordinates(newly.slice(0, 3)) + '.')
+  }
+  return (
+    [first, ...additions].filter(Boolean).slice(0, 2).join(' ') ||
+    what + ' moves from ' + m.from + ' to ' + m.to + '.'
+  )
+}
+function continuation(fen: string, line: string[], side: string) {
+  const pos = new Chess(fen)
+  let lastTo: Square | undefined
+  let balance = 0
+  const played: string[] = []
+  for (const san of line.slice(0, 5)) {
+    const m = pos.move(san)
+    lastTo = m.to
+    played.push(m.san)
+    const gain = (m.captured ? worth[m.captured] : 0) + (m.promotion ? worth[m.promotion] - 1 : 0)
+    balance += m.color === side ? gain : -gain
+    if (pos.isGameOver()) break
+  }
+  if (played.length < 2) return ''
+  const seq = played.join(' ')
+  if (pos.isCheckmate()) return 'The line ' + seq + ' ends in checkmate.'
+  if (
+    Math.abs(balance) >= 1 &&
+    !pos.inCheck() &&
+    !pos.moves({ verbose: true }).some((r) => r.captured && r.to === lastTo)
+  ) {
+    const winner = balance > 0 === (side === 'w') ? 'White' : 'Black'
+    return (
+      'After ' +
+      seq +
+      ', ' +
+      winner +
+      ' has gained about ' +
+      Math.abs(balance) +
+      ' ' +
+      (Math.abs(balance) === 1 ? 'pawn' : 'pawns') +
+      ' of material in this line.'
+    )
+  }
+  return 'One line to examine is ' + seq + '.'
+}
+
+// Walk the real attack path and test the same threat after the suggested alternative.
+function mateDetail(position: Chess, check: Move, initial: string, alternative?: string) {
+  const king = position
+    .board()
+    .flat()
+    .find((p) => p?.type === 'k' && p.color === position.turn())
+  if (!king) return ''
+  const from = position.attackers(king.square, check.color)[0]
+  if (!from) return ''
+  const checker = position.get(from)!
+  const path = [from]
+  if ('qrb'.includes(checker.type)) {
+    const start = SQUARES.indexOf(from),
+      end = SQUARES.indexOf(king.square)
+    const step =
+      Math.sign((end % 8) - (start % 8)) + 8 * Math.sign(Math.floor(end / 8) - Math.floor(start / 8))
+    for (let i = start + step; i !== end; i += step) path.push(SQUARES[i])
+  }
+  const attack =
+    'The ' +
+    piece[checker.type] +
+    (path.length > 1
+      ? ' attacks along ' + [...path, king.square].join('–')
+      : ' on ' + from + ' checks the king on ' + king.square) +
+    '.'
+  if (!alternative) return attack + ' The king has no escape.'
+  const other = new Chess(initial)
+  other.move(alternative)
+  const same = other
+    .moves({ verbose: true })
+    .find((m) => m.from === check.from && m.to === check.to && m.promotion === check.promotion)
+  if (same) {
+    other.move(same)
+    if (other.inCheck()) {
+      const replies = other.moves({ verbose: true })
+      const defend =
+        replies.find((m) => m.to === from) ?? replies.find((m) => m.piece !== 'k') ?? replies[0]
+      if (defend) {
+        const plan =
+          defend.to === from
+            ? 'captures the checking piece'
+            : defend.piece === 'k'
+              ? 'gets the king out of check'
+              : 'blocks the check'
+        return attack + ' After ' + alternative + ' ' + same.san + ', ' + defend.san + ' ' + plan + '.'
+      }
+    } else return attack + ' After ' + alternative + ', ' + same.san + ' would no longer give check.'
+  }
+  return attack + ' Stockfish recommends ' + alternative + ' instead.'
+}
+
 export function explain(before: Report, after: Report, san: string) {
   const game = new Chess(before.fen)
   const forced = game.moves().length === 1
   const move = game.move(san)
   const grade = forced && !san.endsWith('#') ? 'forced' : assess(before, after, san)
-  const opponent = game.turn() === 'b' ? 'Black' : 'White'
   const side = move.color === 'w' ? 1 : -1
-  const best = before.variation[0]
+  const us = side === 1 ? 'White' : 'Black',
+    them = side === 1 ? 'Black' : 'White'
+  const best = before.variation[0],
+    reply = after.variation[0]
   const bad = ['inaccuracy', 'mistake', 'blunder'].includes(grade)
-  const reply = after.variation[0]
-  let text = forced ? 'This is the only legal move in the position.' : ''
-  if (!text && after.depth === 0 && after.value === 0 && !game.isGameOver())
-    text = 'The repeated position ends the game in a draw.'
-  if (!text && game.isGameOver())
-    text = game.isCheckmate()
-      ? purpose(move, game)
-      : game.isStalemate()
-        ? 'Stalemate. The opponent has no legal move and is not in check.'
-        : 'The position is drawn.'
-  if (!text && after.mate !== undefined && after.value * side < 0)
+  const idea = ideaFor(before.fen, san)
+  let text = idea
+  let detail = ''
+  if (game.isGameOver() || after.depth === 0) {
+    if (!game.isGameOver()) text = 'The repeated position ends the game in a draw.'
+    if (game.isCheckmate()) detail = mateDetail(game, move, before.fen)
+    else if (before.value * side > 150)
+      detail = us + ' had the advantage. ' + best + ' kept better winning chances.'
+  } else if (forced) {
+    text = 'This is the only legal move. ' + idea
+    detail = continuation(game.fen(), after.variation, move.color)
+  } else if (after.mate !== undefined && after.value * side < 0) {
     text =
-      'This allows ' + opponent + ' to force mate in ' + Math.abs(after.mate) + ' with ' + reply + '.'
-  if (!text && before.value * side >= 9000 && after.value * side < 9000 && bad)
-    text = 'This misses a forced mate. ' + best + ' starts the mating line.'
-  if (!text && after.value * side >= 9000)
-    text = 'This sets up forced mate in ' + Math.abs(after.mate!) + ' even after ' + reply + '.'
-  if (!text && bad) {
-    const response = reply ? game.move(reply) : null
-    if (response?.captured)
-      text =
-        opponent +
-        ' can play ' +
-        reply +
-        ' and take the ' +
-        piece[response.captured] +
-        (response.isEnPassant() ? ' en passant.' : ' on ' + response.to + '.')
-    else if (response?.san.endsWith('+'))
-      text = opponent + ' can force a response with ' + reply + ', taking the initiative.'
-    else if (reply)
-      text =
-        opponent +
-        ' gets ' +
-        reply +
-        '. ' +
-        (purpose(response!, game) ||
-          'The engine projects ' + after.variation.slice(0, 4).join(' ') + '.')
-    if (best) {
-      const other = new Chess(before.fen),
-        better = other.move(best)
-      const goal = purpose(better, other)
-      text +=
-        ' Try ' +
-        best +
-        ' instead. ' +
-        (goal || 'That line gives ' + (side === 1 ? 'White' : 'Black') + ' a better evaluation.')
+      (before.value * side <= -9000 ? them + ' still has' : 'This allows ' + them + ' to force') +
+      ' mate in ' +
+      Math.abs(after.mate) +
+      ' with ' +
+      reply +
+      '.'
+    detail = continuation(game.fen(), after.variation, move.color)
+    if (reply?.endsWith('#')) {
+      const check = game.move(reply)
+      detail = mateDetail(game, check, before.fen, best !== san ? best : undefined)
     }
+  } else if (after.value * side >= 9000) {
+    text = 'This sets up forced mate in ' + Math.abs(after.mate!) + ' even after ' + reply + '.'
+    detail = continuation(game.fen(), after.variation, move.color)
+  } else if (bad) {
+    if (before.value * side >= 9000)
+      text = 'This misses a forced mate. ' + best + ' starts the mating line.'
+    else if (reply) {
+      const answer = new Chess(game.fen()).move(reply)
+      text = them + ' can reply with ' + reply + '. ' + ideaFor(game.fen(), reply)
+      if (answer.captured && !game.isAttacked(answer.to, move.color) && !answer.isEnPassant())
+        text += ' The ' + piece[answer.captured] + ' on ' + answer.to + ' has no defender.'
+    }
+    if (best && best !== san) detail = 'Instead, ' + best + ' was stronger. ' + ideaFor(before.fen, best)
+  } else {
+    detail = continuation(game.fen(), after.variation, move.color)
+    if (!detail && best && best !== san)
+      detail = 'Stockfish also likes ' + best + '. ' + ideaFor(before.fen, best)
   }
-  if (!text) {
-    text = purpose(move, game)
-    if (!text)
-      text =
-        'After ' +
-        after.variation.slice(0, 3).join(' ') +
-        ', ' +
-        (Math.abs(after.value) < 60
-          ? 'the position stays close to equal.'
-          : (after.value > 0 ? 'White' : 'Black') + ' has the better position.')
-    if (grade !== 'best' && best) text += ' Stockfish rates it close to ' + best + '.'
-  }
-  return { grade, text }
+  return { grade, text, detail }
 }

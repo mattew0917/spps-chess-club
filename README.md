@@ -8,6 +8,7 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 | --- | --- | --- | --- |
 | View club standings, player handles, ratings and the last ten club results per player | Yes | Yes | Yes |
 | Browse openings, replay variations and use the Stockfish analysis board | Yes | Yes | Yes |
+| Compare Maia predictions and play unrated practice games | Yes | Yes | Yes |
 | View About Us | Yes | Yes | Yes |
 | Edit About Us | — | — | Yes |
 | View tournament brackets, history and archived PGNs | Yes | Yes | Yes |
@@ -133,11 +134,17 @@ Open the avatar menu, then **My profile → Edit profile**. The optional display
 
 Choose **Openings** to browse 24 guides. Each guide stops at the defining position of the opening. Choose **Browse** under its board for named continuations. Search for an opening, variation, ECO code or sequence such as **1. e4 c5**. Select a move to replay it, use the arrow keys with the board focused, or flip the board. For a variation, the notes describe the parent opening. Guests and members can select **Analyze position** to continue from the displayed move with Stockfish.
 
-On **Analysis**, play a different legal move to create a branch. Click any move to switch lines, use the arrow keys to step through the selected path or select **Main line** to return. **Try** plays the suggested move as a variation. **Copy PGN** includes your branches so they can be imported again. Local study changes never edit the tournament record.
+On **Learn → Analysis**, play a different legal move to create a branch. Click any move to switch lines, use the arrow keys to step through the selected path or select **Main line** to return. **Try** plays the suggested move as a variation. **Copy PGN** includes your branches so they can be imported again. Local study changes never edit the tournament record.
+
+The board marks moves that follow a known opening sequence as **Book move**. Several first moves can be book moves. Each branch follows its own opening line from the standard starting position. You can still check the engine evaluation of a risky book move.
 
 Stockfish evaluates the selected position and the previous move first. Move grades use a depth-11 search and the change in estimated winning chances. A separate live line searches to depth 15 and can disagree. Explanations use legal moves and the engine’s suggested continuation. These are club estimates and can miss tactics.
 
-The speaker button beside **Flip** controls move sounds on both the opening replay and the analysis board. Sounds start enabled and the browser remembers your choice. The site synthesizes the sounds locally using Web Audio.
+Turn on **Compare with Maia** to see the three most likely next moves for the side to play at a selected rating from 800 to 2500. Click a choice to try it or compare it with Stockfish’s suggestion for the same position. Maia 3 estimates move probabilities for two similarly rated players. The percentages are model predictions. Actual player choices and playing strength can vary.
+
+Choose **Learn → Play Maia**, set a rating, choose a color and start a game. Maia samples legal moves from the predicted distribution. Turn **Explain Maia’s moves** on or off at any time. The board infers possible ideas from the position and opening notes. The browser remembers this setting independently of the analysis comparison. Use **Take back** to try a different move or **Analyze game** after the game ends to review it with Stockfish and copy the PGN. Practice games stay in this tab and do not affect club Elo, assignments or tournament records.
+
+The speaker button beside **Flip** controls move sounds in openings, analysis and practice. Sounds start enabled and the browser remembers your choice. The site synthesizes the sounds locally using Web Audio.
 
 ### Admin sign-in email
 
@@ -170,9 +177,12 @@ For local development, use Node.js 24. Create an untracked `.dev.vars` with the 
 npm ci
 npm test
 npm run build
+npm run test:maia
 npm run check:worker
 npm run dev
 ```
+
+At build time, `scripts/maia.mjs` downloads the [pinned Maia 3 5M ONNX export](https://huggingface.co/bqrio/maia3-onnx/tree/923df9a2e9396b54a09b168bb858ebbd5e5b76bc), verifies its SHA-256 and copies the runtime files into `public/engine/maia3/`. The first build requires access to Hugging Face. Maia runs on the player’s device in a Web Worker using ONNX Runtime Web. The browser downloads about 33 MB from the club site on first use. No Maia account or API key is needed. `npm run test:maia` checks the actual model’s rating-dependent predictions.
 
 The tests use SQLite, simulated Chess.com responses, local token signing keys and a real Stockfish WebAssembly search. They also simulate pointer movement and cancellation on the board. The production login flow requires an actual Firebase project and deployed Worker.
 

@@ -11,6 +11,9 @@ import { tournamentRatings } from '../server/elo.ts'
 import { examples } from '../lib/examples.ts'
 import { standings, display, rating } from '../lib/club.ts'
 import { treeFor, addMove, exportStudy, pathFor, sheet, explain, assess } from '../lib/review.ts'
+import { ideaFor } from '../lib/review.ts'
+import { bookEntries, bookFor } from '../lib/book.ts'
+import { encodeBoard, policyIndex, predictions, sample } from '../lib/maia.ts'
 import { parseRecord } from '../lib/notation.ts'
 import { bracket, drawSlots, maxPlayers, gameLimit, series, revised } from '../lib/tournaments.ts'
 import { runInNewContext } from 'node:vm'
@@ -460,6 +463,8 @@ console.log('PASS member semifinal counts only after a guest final and is revers
   const lesson = explain(before, after, 'g4')
   assert.equal(lesson.grade, 'blunder')
   assert.match(lesson.text, /Qh4#/)
+  assert.match(lesson.detail, /h4–g3–f2–e1/)
+  assert.match(lesson.detail, /g3 blocks/)
   assert.equal(assess(after, { value: -10000 }, 'Qh4#'), 'best')
   assert.equal(assess({ ...after, value: 0 }, { value: 350 }, 'Be7'), 'blunder')
   assert.match(
@@ -468,6 +473,49 @@ console.log('PASS member semifinal counts only after a guest final and is revers
   )
   console.log(
     'PASS sibling and nested variations, PGN round trip, black start, both sides graded, mate and center explanations',
+  )
+}
+{
+  const start = new Chess().fen()
+  for (const move of ['e4', 'd4', 'Nf3', 'c4']) assert.ok(bookEntries(treeFor(start, [move]))[1])
+  const italian = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4']
+  const main = treeFor(start, italian)
+  const side = addMove(main, 1, new Chess(main[1].fen).move('c5'))
+  const entries = bookEntries(side.tree)
+  assert.equal(entries[5].id, 'italian')
+  assert.match(entries[side.id].name, /Sicilian/)
+  assert.equal(bookFor(italian).id, 'italian')
+  assert.equal(bookEntries(treeFor(start, ['f3', 'e5', 'g4']))[3], undefined)
+  assert.equal(bookEntries(treeFor(main[1].fen, ['e5']))[1], undefined)
+  assert.match(ideaFor(start, 'e4'), /opens a line/)
+  assert.match(ideaFor(main[3].fen, 'Nc6'), /defender.*e5/)
+
+  const fen = main[1].fen
+  const board = encodeBoard(fen)
+  assert.equal(board.length, 768)
+  assert.equal(
+    board.reduce((a, b) => a + b),
+    32,
+  )
+  assert.equal(board[12 * 12], 1) // Black's e7 pawn
+  assert.equal(board[36 * 12 + 6], 1) // White's e4 pawn
+  const index = policyIndex(new Chess(fen).move('e5'))
+  assert.equal(index, 12 * 64 + 28)
+  assert.equal(index, policyIndex(new Chess().move('e4')))
+  assert.equal(policyIndex(new Chess('7k/P7/8/8/8/8/8/7K w - - 0 1').move('a8=N')), 4099)
+  assert.equal(policyIndex(new Chess('7k/8/8/8/8/8/p7/1R5K b - - 0 1').move('axb1=Q')), 4100)
+  const logits = new Float32Array(4352)
+  logits[0] = 500 // ignore illegal a1-a1, even with the highest score
+  logits[index] = 5
+  const policy = predictions(fen, logits)
+  assert.equal(policy.length, 20)
+  assert.equal(policy[0].san, 'e5')
+  assert.ok(Math.abs(policy.reduce((t, m) => t + m.p, 0) - 1) < 1e-6)
+  assert.equal(sample(policy, 0.2), 'e5')
+  assert.equal(sample(policy, 0.999), policy.at(-1).san)
+  assert.throws(() => predictions(fen, new Float32Array(32)))
+  console.log(
+    'PASS book branches, opening ideas, Maia orientation, promotion mapping, legal mask and sampling',
   )
 }
 await call(tour('delete', direct), 400)

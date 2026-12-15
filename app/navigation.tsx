@@ -38,10 +38,11 @@ export function ClubHeader({
       ],
     },
     {
-      name: 'Study',
+      name: 'Learn',
       links: [
         ['analysis', 'Analysis'],
         ['openings', 'Openings'],
+        ['maia', 'Play Maia'],
       ],
     },
     { name: 'About Us', links: [['about', 'Our club']] },

@@ -2077,3 +2077,287 @@ a.link + .reviewBack {
     font-size: 1rem;
   }
 }
+
+/* Study boards */
+.mark.book {
+  background: #71502b;
+}
+.mark.book svg {
+  stroke-width: 2.1;
+}
+.coach .bookName,
+.practiceIdea strong {
+  font-weight: 650;
+  font-size: 0.87rem;
+  color: #69451f;
+  line-height: 1.4;
+}
+.coach p + p {
+  margin-top: 6px;
+}
+.coach .bookName a {
+  text-decoration: underline;
+}
+.coach .followLine {
+  color: var(--ink);
+}
+.maiaCompare,
+.practicePanel {
+  padding: 16px 20px;
+}
+.maiaCompare h2 {
+  font-size: 1.02rem;
+}
+.maiaCompare .row,
+.practicePanel .row {
+  gap: 10px;
+}
+.maiaCompare p,
+.practicePanel p {
+  font-size: 0.895rem;
+  color: var(--muted);
+  line-height: 1.52;
+  margin-top: 8px;
+}
+.maiaToggle {
+  flex-shrink: 0;
+  padding: 8px 0 8px 6px;
+  margin: -6px 0 -6px auto;
+}
+.maiaToggle span {
+  display: block;
+  background: #78869a;
+  width: 41px;
+  height: 23px;
+  border-radius: 20px;
+  padding: 3px;
+}
+.maiaToggle span:before {
+  content: '';
+  display: block;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.14s ease;
+}
+.maiaToggle[aria-checked='true'] span {
+  background: var(--blue);
+}
+.maiaToggle[aria-checked='true'] span:before {
+  transform: translateX(18px);
+}
+.skillRow {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 13px 0 8px;
+  margin-top: 14px;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.maiaRating {
+  width: 112px;
+}
+.maiaRating select {
+  padding: 7px 34px 7px 12px;
+  cursor: pointer;
+  font-weight: 560;
+}
+.predictionTitle {
+  margin: 7px 0 3px;
+  font-size: 0.87rem;
+  font-weight: 620;
+}
+.policyRow,
+.stockChoice {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  width: 100%;
+  border-radius: 7px;
+  min-height: 35px;
+  padding: 5px 6px;
+}
+.policyRow {
+  grid-template-columns: 64px 1fr 44px 16px;
+}
+.policyRow > span {
+  text-align: right;
+}
+.policyBar,
+.policyBar span {
+  display: block;
+  height: 8px;
+  border-radius: 5px;
+  background: #e5edf9;
+}
+.policyBar span {
+  background: #386ec5;
+  min-width: 2px;
+}
+.policyRow svg,
+.stockChoice svg {
+  width: 15px;
+  height: 15px;
+  color: var(--blue);
+}
+.stockChoice {
+  grid-template-columns: 1fr auto 16px;
+  background: var(--ground);
+  font-weight: 600;
+}
+.policyRow:hover,
+.stockChoice:hover {
+  background: var(--sky);
+}
+.maiaCompare .comparisonText {
+  color: var(--ink);
+}
+.maiaCompare .predictionNote,
+.practicePanel .modelNote {
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.playGrid .sq:disabled {
+  opacity: 1;
+  box-shadow: none;
+}
+.practiceLabel {
+  font-size: 0.95rem;
+}
+.practicePanel {
+  padding: var(--pad);
+}
+.practicePanel h2 {
+  font-size: 1.32rem;
+}
+.sideChoice {
+  margin: 14px 0 20px;
+  padding: 0;
+  border: 0;
+}
+.sideChoice legend,
+.ideasToggle {
+  font-size: 0.95rem;
+  font-weight: 620;
+}
+.sideChoice > div,
+.practiceControls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sideChoice button {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 9px;
+  border: 1px solid #c6d2e3;
+  font-size: 0.95rem;
+  font-weight: 620;
+  padding: 12px 6px;
+  margin-top: 9px;
+}
+.sideChoice button:hover {
+  border-color: var(--blue);
+}
+.sideChoice button[aria-pressed='true'] {
+  color: var(--navy);
+  background: var(--sky);
+  border-color: var(--blue);
+}
+.ideasToggle {
+  margin-top: 18px;
+  padding: 15px 0 2px;
+  border-top: 1px solid var(--line);
+}
+.ideasToggle svg {
+  color: var(--blue);
+}
+.practicePanel > .primary,
+.finishActions {
+  margin-top: 22px;
+}
+.practicePanel .modelNote {
+  margin-top: 12px;
+}
+.practiceIdea {
+  margin-top: 18px;
+}
+.practiceIdea h3 {
+  font-size: 1.03rem;
+  margin-bottom: 4px;
+}
+.practiceIdea strong {
+  display: block;
+}
+.practiceControls {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+.practiceControls button:last-child {
+  color: #9b3745;
+}
+.practiceMoves .moveList {
+  height: clamp(126px, 18vh, 230px);
+}
+.practiceMoves .moveList b {
+  text-align: center;
+  font-weight: 580;
+  padding: 6px;
+}
+.practiceMoves .recentPly {
+  background: var(--sky);
+  color: var(--navy);
+}
+.finishActions {
+  display: grid;
+  gap: 10px;
+}
+.resignBox {
+  margin-top: 16px;
+}
+.practicePanel .error,
+.maiaCompare .error {
+  color: #942139;
+}
+@media (min-width: 761px) and (min-height: 620px) {
+  .review-grid .board-section {
+    position: sticky;
+    top: 12px;
+    align-self: start;
+  }
+}
+@media (max-width: 1020px) {
+  .maiaCompare,
+  .practicePanel {
+    padding: 14px;
+  }
+}
+@media (max-width: 760px) {
+  .playGrid:has(.sideChoice) .analysis-side {
+    grid-row: 1;
+  }
+  .playGrid:has(.sideChoice) .board-section {
+    margin-top: 12px;
+  }
+  .practicePanel h2 {
+    font-size: 1.16rem;
+  }
+  .practiceLabel {
+    font-size: 0.84rem;
+  }
+  .playGrid .board-section {
+    max-width: min(100%, 65vh);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maiaToggle span:before {
+    transition: none;
+  }
+}
