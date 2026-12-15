@@ -7,7 +7,7 @@ web
 
 ## Users
 
-SPPS students follow club activities, practice openings and review games. The club administrator manages membership, assignments and tournament results. Signed-in guests can explore public chess information and practice.
+SPPS students follow club activities, practice openings and review games. The owner and admins manage membership, assignments, tournament results and the About Us page. Only the owner changes roles, reads feedback and manages email settings. Signed-in guests can explore public chess information and practice.
 
 ## Product Purpose
 
@@ -23,7 +23,7 @@ Students use personal and shared devices. The club relies on a verified Firebase
 
 ## Capabilities and Constraints
 
-Members and the administrator choose a grade from G9 through G12. Club profiles are private to members. Guest entry into a tournament requires the administrator to enable guest registration for that event.
+Members, admins and the owner choose a grade from G9 through G12. Club profiles are private to members. Guest entry into a tournament requires the administrator to enable guest registration for that event.
 
 ## Brand Commitments
 

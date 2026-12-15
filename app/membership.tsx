@@ -3,10 +3,7 @@ import { getAuth, signOut } from 'firebase/auth'
 import {
   KeyRound,
   Mail,
-  BookOpen,
-  ChartNoAxesCombined,
-  Trophy,
-  GitFork,
+  ChevronDown,
   Inbox,
   Copy,
   Check,
@@ -28,6 +25,7 @@ import {
   display,
 } from '../lib/club'
 import { Avatar, Ranking, GameList, PlayerLabel, shortDate, dateTime } from './views'
+import { ClubHeader } from './navigation'
 import { GradeField } from './profile'
 
 type Call = (body?: Record<string, unknown>, path?: string) => Promise<Club>
@@ -36,14 +34,15 @@ export function GuestPortal({
   api,
   accept,
   library,
-  area,
+  route,
 }: {
   club: Club
   api: Call
   accept: (c: Club) => void
   library: ReactNode
-  area: string
+  route: string
 }) {
+  const area = route.split('/')[0]
   const [filter, filterBy] = useState<Filter>('all'),
     [selected, show] = useState<number>()
   const [games, list] = useState<Game[]>([]),
@@ -74,6 +73,7 @@ export function GuestPortal({
   }, [selected, club.revision])
   useEffect(() => {
     if (area !== 'dashboard') show(undefined)
+    if (area === 'join') document.querySelector<HTMLInputElement>('.joinPanel input[name=code]')?.focus()
   }, [area])
   async function join(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -93,41 +93,15 @@ export function GuestPortal({
   }
   return (
     <>
-      <header className="siteHeader guestHeader">
-        <div className="navWrap">
-          <a className="brand" href="/">
-            <img src="/spps.png" width={49} height={49} alt="" />
-            SPPS Chess Club
-          </a>
-          <nav aria-label="Main">
-            {(
-              [
-                ['dashboard', 'Leaderboard', Trophy],
-                ['tournaments', 'Tournaments', GitFork],
-                ['analysis', 'Analysis', ChartNoAxesCombined],
-                ['openings', 'Openings', BookOpen],
-              ] as const
-            ).map(([key, title, Icon]) => (
-              <a
-                key={key}
-                href={'#' + key}
-                onClick={() => show(undefined)}
-                aria-current={key === area ? 'page' : undefined}
-              >
-                <Icon />
-                {title}
-              </a>
-            ))}
-          </nav>
-          <div className="row">
-            <span className="guestTitle">Guest</span>
-            <button className="link" onClick={() => signOut(getAuth())}>
-              <LogOut />
-              Sign out
-            </button>
-          </div>
+      <ClubHeader guest route={route} onNavigate={() => show(undefined)}>
+        <div className="row">
+          <span className="guestTitle">Guest</span>
+          <button className="link" onClick={() => signOut(getAuth())}>
+            <LogOut />
+            Sign out
+          </button>
         </div>
-      </header>
+      </ClubHeader>
       <main className="wrap">
         {library ? (
           <>
@@ -189,10 +163,19 @@ export function GuestPortal({
                     )}
                   </>
                 ) : (
-                  <Ranking club={club} open={show} filter={filter} setFilter={filterBy} busy={busy} />
+                  <Ranking
+                    club={club}
+                    open={(id) => {
+                      show(id)
+                      window.scrollTo(0, 0)
+                    }}
+                    filter={filter}
+                    setFilter={filterBy}
+                    busy={busy}
+                  />
                 )}
               </div>
-              <aside className="joinPanel panel">
+              <aside id="join" className="joinPanel panel">
                 <h2>
                   <KeyRound className="blue" />
                   Join as a member
@@ -239,6 +222,7 @@ export function GuestPortal({
   )
 }
 type Change =
+  | { action: 'role'; id: number; role: 'admin' | 'member' }
   | { action: 'import'; schema: string; assignments: unknown[] }
   | { action: 'invite' | 'revoke-invite' | 'membership'; id?: number; decision?: string }
 export function Management({
@@ -260,6 +244,24 @@ export function Management({
     if (pending) dialog.current?.showModal()
   }, [pending])
   const expires = club.inviteExpires && club.inviteExpires > Date.now() ? club.inviteExpires : 0
+  function roleAction(row: RosterRecord, role: 'admin' | 'member') {
+    const person = club.players.find((p) => p.id === row.id)
+    if (!club.owner || !person || row.role === role) return
+    const name =
+      display(person) + (person.handle ? ' · @' + person.handle : '') + ' (member #' + row.id + ')'
+    confirm({
+      label: role === 'admin' ? 'Make admin' : 'Change to member',
+      text:
+        role === 'admin'
+          ? 'Make ' +
+            name +
+            ' an admin? They can manage tournaments, assignments, invitations, regular members and About Us. Only you can change roles, read feedback or manage email.'
+          : 'Remove admin access for ' +
+            name +
+            '? They will keep their membership, games and tournament results.',
+      change: { action: 'role', id: row.id, role },
+    })
+  }
   function memberAction(row: RosterRecord) {
     const paused = row.membership === 'suspended'
     const member = club.players.find((p) => p.id === row.id)
@@ -279,14 +281,18 @@ export function Management({
       <div className="pageHeading">
         <h1>Club administration</h1>
         <div className="actions">
-          <a className="outline" href="#admin/email">
-            <Mail />
-            Change sign-in email
-          </a>
-          <a className="outline" href="#inbox">
-            <Inbox />
-            Feedback inbox
-          </a>
+          {club.owner && (
+            <>
+              <a className="outline" href="#admin/email">
+                <Mail />
+                Change sign-in email
+              </a>
+              <a className="outline" href="#inbox">
+                <Inbox />
+                Feedback inbox
+              </a>
+            </>
+          )}
           <button disabled={busy} className="outline" onClick={refresh}>
             <RefreshCw />
             Refresh roster
@@ -304,7 +310,7 @@ export function Management({
           <div className="row rosterRow">
             <ShieldCheck className="blue" />
             <PlayerLabel player={club.players.find((p) => p.id === club.self)!} />
-            <span className="push muted">Admin</span>
+            <span className="push muted">{club.owner ? 'Owner' : 'Admin'} · You</span>
           </div>
           {club.management?.map((row) => {
             const member = club.players.find((p) => p.id === row.id)
@@ -313,18 +319,45 @@ export function Management({
                 <div>
                   {member ? <PlayerLabel player={member} /> : <b>{row.handle || 'Member ' + row.id}</b>}
                   <small>
+                    Member #{row.id}
                     {row.membership === 'suspended'
-                      ? 'Paused'
-                      : row.handle
-                        ? (member?.nickname ? '@' + row.handle + ' · ' : '') +
-                          'Joined ' +
-                          shortDate(row.requested)
-                        : 'Awaiting Chess.com link'}
+                      ? ' · Paused'
+                      : !row.handle
+                        ? ' · Awaiting Chess.com link'
+                        : member?.nickname
+                          ? ' · @' + row.handle
+                          : row.requested
+                            ? ' · Joined ' + shortDate(row.requested)
+                            : ''}
                   </small>
                 </div>
-                <button className="link" onClick={() => memberAction(row)} disabled={busy}>
-                  {row.membership === 'suspended' ? 'Restore access' : 'Pause access'}
-                </button>
+                <div className="rosterActions">
+                  {club.owner && member && row.role !== 'owner' ? (
+                    <span className="with-select">
+                      <select
+                        aria-label={'Role for ' + display(member) + ', member ' + row.id}
+                        value={row.role}
+                        disabled={busy}
+                        onChange={(e) =>
+                          roleAction(row, e.target.value === 'admin' ? 'admin' : 'member')
+                        }
+                      >
+                        <option value="member">Member</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                      <ChevronDown />
+                    </span>
+                  ) : (
+                    row.role !== 'member' && (
+                      <span className="muted">{row.role === 'owner' ? 'Owner' : 'Admin'}</span>
+                    )
+                  )}
+                  {row.role === 'member' && (
+                    <button className="link" onClick={() => memberAction(row)} disabled={busy}>
+                      {row.membership === 'suspended' ? 'Restore access' : 'Pause access'}
+                    </button>
+                  )}
+                </div>
               </div>
             )
           })}
@@ -461,12 +494,15 @@ export function Management({
               </button>
               <button
                 className="primary"
+                disabled={busy}
                 onClick={() => {
                   send(
                     pending.change,
                     pending.change.action === 'import'
                       ? 'Assignment import complete.'
-                      : 'Club access updated.',
+                      : pending.change.action === 'role'
+                        ? 'Role updated.'
+                        : 'Club access updated.',
                   )
                   confirm(null)
                 }}

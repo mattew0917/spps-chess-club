@@ -1,4 +1,7 @@
 import {
+  aboutLimits,
+  defaultAbout,
+  type AboutPage,
   avatars,
   modes,
   schoolGrades,
@@ -17,6 +20,7 @@ type Stored = Omit<Player, 'wins' | 'older'> & {
   imported: string
   joined: number
   membership: string
+  delegated?: number
 }
 export const reply = (value: unknown, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -64,20 +68,29 @@ async function history(db: D1Database, id: number, offset: number) {
   const games = (await db.prepare(historySQL).bind(id, offset).all<Game>()).results
   return { games: games.slice(0, 20), more: games.length > 20 }
 }
-async function snapshot(db: D1Database, self: number, isAdmin: boolean) {
+const aboutSQL = 'SELECT version,title,intro,body FROM club_about WHERE id=1'
+function aboutPage(rows: Record<string, unknown>[]) {
+  return rows[0]?.version ? (rows[0] as AboutPage) : defaultAbout
+}
+const delegatedSQL = 'EXISTS (SELECT 1 FROM club_admins WHERE player=players.id)'
+async function snapshot(db: D1Database, self: number, isAdmin: boolean, owner = false) {
   const version = await revision(db)
-  const [members, winRows, allTasks, progress] = await db.batch<Record<string, unknown>>([
+  const [members, winRows, allTasks, progress, about] = await db.batch<Record<string, unknown>>([
     db.prepare(
       'SELECT ' +
         playerFields +
-        ",bio,avatar,favorite,grade FROM players LEFT JOIN profiles ON profiles.player=players.id LEFT JOIN grades ON grades.player=players.id WHERE membership='active'",
+        ',bio,avatar,favorite,grade,' +
+        delegatedSQL +
+        " AS delegated FROM players LEFT JOIN profiles ON profiles.player=players.id LEFT JOIN grades ON grades.player=players.id WHERE membership='active'",
     ),
     db.prepare(rankingSQL),
     db.prepare('SELECT * FROM assignments ORDER BY due DESC'),
     db.prepare(progressSQL),
+    db.prepare(aboutSQL),
   ])
   const players = (members.results as unknown as Stored[]).map((row) => {
-    const { months, imported, membership, ...p } = row
+    const { months, imported, membership, delegated, ...p } = row
+    if (delegated) p.admin = 1
     const wins: Partial<Record<Mode, number>> = {}
     for (const r of winRows.results) if (r.winner === p.id) wins[r.mode as Mode] = Number(r.wins)
     // Older databases accepted grades 1–8. Hide those until the player chooses a valid grade.
@@ -92,8 +105,12 @@ async function snapshot(db: D1Database, self: number, isAdmin: boolean) {
     ? (
         await db
           .prepare(
-            "SELECT id,handle,requested,membership FROM players WHERE admin=0 AND membership IN ('active','suspended') ORDER BY requested DESC",
+            `SELECT id,handle,requested,membership,
+            CASE WHEN admin=1 THEN 'owner' WHEN ${delegatedSQL} THEN 'admin' ELSE 'member' END AS role
+            FROM players WHERE id<>? AND membership IN ('active','suspended')
+            ORDER BY admin DESC, role, requested DESC`,
           )
+          .bind(self)
           .all()
       ).results
     : undefined
@@ -105,6 +122,8 @@ async function snapshot(db: D1Database, self: number, isAdmin: boolean) {
     : null
   return {
     self,
+    owner,
+    about: aboutPage(about.results),
     revision: version,
     players: players.map((p) => (p.id === self ? { ...p, admin: isAdmin ? 1 : 0 } : p)),
     tasks,
@@ -216,11 +235,12 @@ function newCode() {
 }
 async function guestView(db: D1Database) {
   const version = await revision(db)
-  const [members, winRows] = await db.batch<Record<string, unknown>>([
+  const [members, winRows, about] = await db.batch<Record<string, unknown>>([
     db.prepare(
       "SELECT id,handle,rapid,blitz,bullet,daily FROM players WHERE handle IS NOT NULL AND membership='active'",
     ),
     db.prepare(rankingSQL),
+    db.prepare(aboutSQL),
   ])
   const players = members.results.map((m) => ({
     ...m,
@@ -233,6 +253,7 @@ async function guestView(db: D1Database) {
   }))
   return {
     guest: true,
+    about: aboutPage(about.results),
     revision: version,
     self: 0,
     players,
@@ -273,14 +294,19 @@ export async function clubApi(
     }
     const lookup = () =>
       db
-        .prepare('SELECT ' + playerFields + ' FROM players WHERE identity=?')
+        .prepare(
+          'SELECT ' + playerFields + ',' + delegatedSQL + ' AS delegated FROM players WHERE identity=?',
+        )
         .bind(identity)
         .first<Stored>()
     let current = await lookup()
-    const isAdmin = !!adminUid && identity === adminUid
-    if (isAdmin && !current?.admin) {
+    const isOwner = !!adminUid && identity === adminUid
+    if (isOwner && !current?.admin) {
       await db.batch([
         db.prepare('UPDATE players SET admin=0 WHERE admin=1 AND identity<>?').bind(identity),
+        db
+          .prepare('DELETE FROM club_admins WHERE player=(SELECT id FROM players WHERE identity=?)')
+          .bind(identity),
         db
           .prepare(
             "INSERT INTO players(identity,admin,membership) VALUES(?,1,'active') ON CONFLICT(identity) DO UPDATE SET admin=1,membership='active'",
@@ -289,15 +315,16 @@ export async function clubApi(
       ])
       current = await lookup()
     }
+    const isAdmin = isOwner || (current?.membership === 'active' && current.delegated === 1)
     if (current?.membership === 'suspended')
       return reply({ error: 'Your access has been paused. Contact the club administrator.' }, 403)
-    if (!isAdmin && !post && url.searchParams.has('inbox'))
-      return reply({ error: 'Only the administrator can read feedback.' }, 403)
+    if (!isOwner && !post && url.searchParams.has('inbox'))
+      return reply({ error: 'Only the club owner can read feedback.' }, 403)
     const guest = current?.membership !== 'active'
     if (current && !guest) {
       if (post && b.action === 'grade') {
         await saveGrade(db, current.id, b.grade).run()
-        return reply(await snapshot(db, current.id, isAdmin))
+        return reply(await snapshot(db, current.id, isAdmin, isOwner))
       }
       const row = await db
         .prepare('SELECT grade FROM grades WHERE player=?')
@@ -399,7 +426,7 @@ export async function clubApi(
     let code: string | undefined
     if (post) {
       if (b.action === 'test-email') {
-        if (!isAdmin) return reply({ error: 'Only the club administrator can test email.' }, 403)
+        if (!isOwner) return reply({ error: 'Only the club owner can test email.' }, 403)
         return reply(await testEmail(db, mail))
       }
       if (b.action === 'feedback') {
@@ -409,7 +436,7 @@ export async function clubApi(
           : reply({ error: 'Allow a minute between messages. Each member can send five per day.' }, 429)
       }
       if (b.action === 'retry-feedback') {
-        if (!isAdmin) return reply({ error: 'Only the administrator can retry feedback email.' }, 403)
+        if (!isOwner) return reply({ error: 'Only the club owner can retry feedback email.' }, 403)
         return reply(await retryEmail(db, mail, b.id))
       }
       if (b.action === 'profile') {
@@ -463,7 +490,47 @@ export async function clubApi(
         ])
       } else {
         if (!p.admin) return reply({ error: 'Only the club administrator can do that.' }, 403)
-        if (b.action === 'import') {
+        if (b.action === 'role') {
+          if (!isOwner) return reply({ error: 'Only the club owner can change roles.' }, 403)
+          ensure(
+            Number.isSafeInteger(b.id) && b.id !== p.id && ['admin', 'member'].includes(b.role),
+            'Choose another active member and a valid role.',
+          )
+          const sql =
+            b.role === 'admin'
+              ? "INSERT OR IGNORE INTO club_admins(player) SELECT id FROM players WHERE id=? AND membership='active' AND admin=0 RETURNING player"
+              : "DELETE FROM club_admins WHERE player IN (SELECT id FROM players WHERE id=? AND membership='active' AND admin=0) RETURNING player"
+          const changed = await db.prepare(sql).bind(b.id).first()
+          ensure(changed, 'This member’s role or access changed. Refresh the roster and try again.')
+        } else if (b.action === 'about') {
+          const { title, intro, body, version } = b
+          ensure(
+            Number.isSafeInteger(version) &&
+              typeof title === 'string' &&
+              title.trim() &&
+              title.length <= aboutLimits.title &&
+              typeof intro === 'string' &&
+              intro.trim() &&
+              intro.length <= aboutLimits.intro &&
+              typeof body === 'string' &&
+              body.length <= aboutLimits.body,
+            'Check the page title, introduction and text lengths.',
+          )
+          const saved = await db
+            .prepare(
+              'UPDATE club_about SET title=?,intro=?,body=?,version=version+1 WHERE id=1 AND version=? RETURNING version',
+            )
+            .bind(title.trim(), intro.trim(), body.trim(), version)
+            .first()
+          if (!saved)
+            return reply(
+              {
+                error:
+                  'Another admin updated About Us. Copy any edits you want to keep, then reopen the page.',
+              },
+              409,
+            )
+        } else if (b.action === 'import') {
           ensure(
             b.schema === 'spps-assignments-v1' &&
               Array.isArray(b.assignments) &&
@@ -525,9 +592,9 @@ export async function clubApi(
             b.decision === 'suspend' ? ['active', 'suspended'] : ['suspended', 'active']
           const changed = await db
             .prepare(
-              'UPDATE players SET membership=? WHERE id=? AND membership=? AND admin=0 RETURNING id',
+              'UPDATE players SET membership=? WHERE id=? AND membership=? AND admin=0 AND identity<>? AND id NOT IN (SELECT player FROM club_admins) RETURNING id',
             )
-            .bind(after, b.id, before)
+            .bind(after, b.id, before, adminUid)
             .first()
           ensure(changed, 'That membership changed. Refresh the member list.')
         } else if (b.action === 'delete') {
@@ -565,7 +632,7 @@ export async function clubApi(
         } else throw new ClubError('Unknown action.')
       }
     }
-    return reply({ ...(await snapshot(db, p.id, isAdmin)), code })
+    return reply({ ...(await snapshot(db, p.id, isAdmin, isOwner)), code })
   } catch (e) {
     if (e instanceof ClubError) return reply({ error: e.message }, 400)
     console.error('Club API', e instanceof Error ? e.message : 'unexpected error')

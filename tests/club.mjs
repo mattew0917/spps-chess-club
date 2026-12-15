@@ -269,7 +269,71 @@ console.log(
   'PASS grades and updates, rating order, random draws for 2–64, guest and member access, signup, winner corrections, history and standings isolation',
 )
 
+// The configured owner delegates privileges independently of the original unique owner index.
+const grant = { action: 'role', id: member.self, role: 'admin' }
+const revoke = { ...grant, role: 'member' }
+const pageEdit = {
+  action: 'about',
+  version: 0,
+  title: 'Our chess club',
+  intro: 'Welcome to SPPS',
+  body: 'A new line.\nA new game.',
+}
+assert.equal((await call()).owner, true)
+await call({ ...grant, id: owner.self }, 400)
+await call({ ...grant, role: 'owner' }, 400)
+await call({ ...grant, id: accepted.viewer }, 400)
+identity = 'first-visitor'
+await call(grant, 403)
+await call(pageEdit, 403)
 identity = 'member'
+await call(grant, 403)
+await call(pageEdit, 403)
+const priorRole = await call()
+identity = 'admin'
+const granted = await call(grant)
+assert.equal(granted.management.find((row) => row.id === member.self).role, 'admin')
+await call(grant, 400)
+await call({ action: 'membership', id: member.self, decision: 'suspend' }, 400)
+identity = 'member'
+const elevated = await call(null, 200, '?since=' + priorRole.revision)
+assert.equal(elevated.players.find((p) => p.id === member.self).admin, 1)
+assert.equal(elevated.owner, false)
+assert.equal(elevated.management.find((row) => row.id === owner.self).role, 'owner')
+assert.equal((await call()).players.find((p) => p.id === owner.self).admin, 1)
+await call({ ...grant, id: owner.self, role: 'member' }, 403)
+await call(revoke, 403)
+await call({ action: 'membership', id: owner.self, decision: 'suspend' }, 400)
+await call(null, 403, '?inbox=1')
+await call({ action: 'retry-feedback', id: 1 }, 403)
+await call({ action: 'test-email' }, 403)
+await call({ ...pageEdit, title: ' ' }, 400)
+await call({ ...pageEdit, body: 'x'.repeat(4001) }, 400)
+const savedPage = await call(pageEdit)
+assert.equal(savedPage.about.body, pageEdit.body)
+assert.equal(savedPage.about.version, 1)
+await call({ ...pageEdit, body: 'old tab' }, 409)
+const adminDraw = await call({ ...createEvent, signup: true })
+assert.equal(adminDraw.tournament.status, 'open')
+identity = 'first-visitor'
+assert.deepEqual((await call()).about, savedPage.about)
+identity = 'admin'
+assert.equal((await call()).about.body, pageEdit.body)
+const changedPage = await call({ ...pageEdit, version: 1, title: 'SPPS Chess Club' })
+assert.equal(changedPage.about.version, 2)
+const removed = await call(revoke)
+assert.equal(removed.management.find((row) => row.id === member.self).role, 'member')
+identity = 'member'
+const demoted = await call(null, 200, '?since=' + savedPage.revision)
+assert.equal(demoted.management, undefined)
+assert.equal(demoted.players.find((p) => p.id === member.self).admin, 0)
+await call({ ...pageEdit, version: 2 }, 403)
+await call(createEvent, 403)
+await call({ action: 'invite' }, 403)
+console.log(
+  'PASS owner-only role delegation and feedback, read-only guests, About Us edits, edit conflicts and admin removal',
+)
+
 const note = {
   action: 'feedback',
   category: 'Suggestion',
@@ -416,6 +480,7 @@ assert.equal(visible.games.length, 3)
 assert.ok(visible.games.every((g) => g.club === 1 && !('pgn' in g) && g.opponent !== 'visitor'))
 identity = 'admin'
 await call({ action: 'membership', decision: 'suspend', id: member.self })
+await call(grant, 400)
 identity = 'member'
 await call(null, 403)
 await call(profile, 403)

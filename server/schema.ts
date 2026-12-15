@@ -13,6 +13,9 @@ const watched = [
   'DELETE ON assignments',
   'INSERT ON invites',
   'DELETE ON invites',
+  'INSERT ON club_admins',
+  'DELETE ON club_admins',
+  'UPDATE ON club_about',
   'INSERT ON tournaments',
   'UPDATE ON tournaments',
 ]
@@ -37,6 +40,20 @@ export const schema = `CREATE TABLE IF NOT EXISTS players (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS club_admin ON players (admin) WHERE admin=1;
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS club_admins (
+ player INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS club_about (
+ id INTEGER PRIMARY KEY CHECK (id=1),
+ version INTEGER NOT NULL DEFAULT 0,
+ title TEXT NOT NULL DEFAULT '',
+ intro TEXT NOT NULL DEFAULT '',
+ body TEXT NOT NULL DEFAULT ''
+);
+--> statement-breakpoint
+INSERT OR IGNORE INTO club_about(id) VALUES(1);
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS assignments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

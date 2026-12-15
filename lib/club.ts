@@ -39,7 +39,23 @@ export type Task = {
   due: number
   counts: Record<number, number>
 }
+export type AboutPage = {
+  version: number
+  title: string
+  intro: string
+  body: string
+}
+export const aboutLimits = { title: 80, intro: 380, body: 4000 }
+export const defaultAbout: AboutPage = {
+  version: 0,
+  title: 'SPPS Chess Club',
+  intro:
+    'We’re a chess club for SPPS students in grades 9–12. Come play a game, try a new opening or bring a position you couldn’t figure out.',
+  body: 'We play each other on Chess.com and run club tournaments. Every win against another linked member counts toward the leaderboard, whatever your rating.\n\nBetween games, use the opening dictionary to learn a new line or bring a game to the analysis board. Guests can practice here too. To become a member, ask a club admin for an invite code.',
+}
 export type Club = {
+  about?: AboutPage
+  owner?: boolean
   revision: number
   needsGrade?: boolean
   management?: RosterRecord[]
@@ -103,6 +119,7 @@ export type EmailTest = { providerId: string; subject: string; recipient: string
 export type Receipt = { emailed: boolean }
 
 export type RosterRecord = {
+  role: 'owner' | 'admin' | 'member'
   id: number
   handle: string | null
   requested: number

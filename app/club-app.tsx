@@ -2,23 +2,17 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Bell,
-  GitFork,
   GraduationCap,
-  BookOpen,
   Pencil,
   MessageSquare,
   Check,
-  ChartNoAxesCombined,
   ChessPawn,
   ChevronDown,
   ChevronLeft,
-  ClipboardList,
   Info,
-  LayoutDashboard,
   Link2,
   Plus,
   RefreshCw,
-  Trophy,
   Unlink,
   UserRound,
   X,
@@ -52,28 +46,14 @@ import {
   Format,
 } from './views'
 import Analysis from './analysis'
+import { ClubHeader } from './navigation'
+import { About } from './about'
 import AdminEmail from './admin-email'
 import { ProfileEditor, ProfileDetails, GradeField } from './profile'
 import { FeedbackPage, FeedbackInbox } from './feedback'
 const Tournaments = lazy(() => import('./tournaments'))
 const Openings = lazy(() => import('./openings'))
 
-const shortTabs: Record<string, string> = {
-  Dashboard: 'Home',
-  Assignments: 'Tasks',
-  Leaderboard: 'Ranks',
-  Tournaments: 'Events',
-  Analysis: 'Analyze',
-  Openings: 'Openings',
-}
-const tabs = [
-  ['Dashboard', LayoutDashboard],
-  ['Assignments', ClipboardList],
-  ['Leaderboard', Trophy],
-  ['Tournaments', GitFork],
-  ['Analysis', ChartNoAxesCombined],
-  ['Openings', BookOpen],
-] as const
 type Modal =
   | 'profile'
   | 'connect'
@@ -358,6 +338,9 @@ export default function ClubApp() {
       <Tournaments club={club} request={request} page={param} />
     </Suspense>
   )
+  const about = club && area === 'about' && (
+    <About page={club.about} admin={!!self?.admin} edit={param === 'edit'} busy={busy} save={save} />
+  )
   if (club?.needsGrade)
     return (
       <main className="wrap gradeSetup">
@@ -399,11 +382,14 @@ export default function ClubApp() {
     return (
       <GuestPortal
         club={club}
-        area={area}
+        route={route}
         api={api}
         accept={set}
         library={
-          library || events || (area === 'analysis' && <Analysis key={version} game={position} />)
+          library ||
+          events ||
+          about ||
+          (area === 'analysis' && <Analysis key={version} game={position} />)
         }
       />
     )
@@ -436,7 +422,7 @@ export default function ClubApp() {
   const details = (t: Task) => go('assignment/' + t.id)
   const modalTask = modal === 'edit' ? target : null
   const asAdmin = !!self.admin
-  const adminPage = asAdmin && (area === 'inbox' || route === 'admin/email')
+  const adminPage = club.owner && (area === 'inbox' || route === 'admin/email')
   const historyList = history.games
   const canLoad = history.more || player?.older
   const alertCount = active.filter((t) => t.start > seen).length
@@ -463,42 +449,18 @@ export default function ClubApp() {
   )
   return (
     <>
-      <header className="siteHeader">
-        <div className="navWrap">
-          <a className="brand" href="#dashboard">
-            <img src="/spps.png" width="49" height="49" alt="" />
-            SPPS Chess Club
-          </a>
-          <nav aria-label="Main" className="memberNav">
-            {tabs.map(([tab, Icon]) => {
-              const key = tab.toLowerCase(),
-                selected = key === area || (area === 'assignment' && key === 'assignments')
-              return (
-                <a
-                  key={key}
-                  aria-label={tab}
-                  href={'#' + key}
-                  aria-current={selected ? 'page' : undefined}
-                >
-                  <Icon />
-                  <span className="navLong">{tab}</span>
-                  <span className="navShort">{shortTabs[tab]}</span>
-                </a>
-              )
-            })}
-          </nav>
-          <div className="account">
-            <button className="bell" aria-label="Notifications" onClick={viewNotice}>
-              <Bell />
-              {!!alertCount && <span />}
-            </button>
-            <button className="userBtn" onClick={() => open('account')} aria-label="Account menu">
-              {avatar}
-              <ChevronDown />
-            </button>
-          </div>
+      <ClubHeader route={route} admin={asAdmin}>
+        <div className="account">
+          <button className="bell" aria-label="Notifications" onClick={viewNotice}>
+            <Bell />
+            {!!alertCount && <span />}
+          </button>
+          <button className="userBtn" onClick={() => open('account')} aria-label="Account menu">
+            {avatar}
+            <ChevronDown />
+          </button>
         </div>
-      </header>
+      </ClubHeader>
       <main className="wrap">
         {area !== 'dashboard' && (
           <div className="crumb">
@@ -521,13 +483,13 @@ export default function ClubApp() {
             </button>
           </div>
         )}
-        {library || events ? (
-          library || events
+        {library || events || about ? (
+          library || events || about
         ) : area === 'feedback' ? (
-          <FeedbackPage request={request} player={self} />
-        ) : area === 'inbox' && asAdmin ? (
+          <FeedbackPage request={request} player={self} owner={!!club.owner} />
+        ) : area === 'inbox' && club.owner ? (
           <FeedbackInbox request={request} />
-        ) : route === 'admin/email' && asAdmin ? (
+        ) : route === 'admin/email' && club.owner ? (
           <AdminEmail />
         ) : area === 'admin' && asAdmin ? (
           <Management club={club} busy={busy} send={save} refresh={() => saveRead()} />
@@ -646,6 +608,7 @@ export default function ClubApp() {
                   </h1>
                   <div className="profileMeta">
                     {player.handle && <span>@{player.handle}</span>}
+                    {isMe && <span>Member #{player.id}</span>}
                     {rank && (
                       <>
                         <span>Rank #{rank.rank}</span>
@@ -801,7 +764,7 @@ export default function ClubApp() {
                     <h2 id="dialog-heading">
                       <PlayerLabel player={self} />
                     </h2>
-                    <span>{asAdmin ? 'Administrator' : 'Club member'}</span>
+                    <span>{club.owner ? 'Club owner' : asAdmin ? 'Administrator' : 'Club member'}</span>
                   </div>
                 </div>
                 <div className="menu">

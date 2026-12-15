@@ -366,13 +366,6 @@ footer .link {
   }
 }
 @media (min-width: 941px) and (max-width: 1040px) {
-  nav a {
-    gap: 5px;
-    font-size: 0.85rem;
-  }
-  nav {
-    gap: 12px;
-  }
   .navWrap {
     gap: 11px;
   }
@@ -410,10 +403,6 @@ footer .link {
   }
 }
 @media (max-width: 620px) {
-  nav a {
-    font-size: clamp(0.6875rem, 2.95vw, 0.81rem);
-    gap: 4px;
-  }
   .openingPage .pageHeading {
     gap: 6px;
   }
@@ -435,10 +424,6 @@ footer .link {
   }
 }
 @media (max-width: 375px) {
-  nav a {
-    font-size: 0.625rem;
-    letter-spacing: -0.015em;
-  }
   .avatarChoices {
     gap: 5px;
   }
@@ -498,17 +483,7 @@ footer .link {
   margin-top: 6px;
 }
 
-/* Club identity and navigation */
-.navShort {
-  display: none;
-}
-.memberNav {
-  gap: clamp(12px, 1.5vw, 24px);
-}
-.memberNav a {
-  white-space: nowrap;
-  gap: 6px;
-}
+/* Club identity */
 .playerLabel {
   display: inline-flex;
   align-items: baseline;
@@ -590,49 +565,7 @@ h2 .playerLabel .elo {
 .gradeSetup .formActions {
   justify-content: space-between;
 }
-@media (max-width: 1210px) and (min-width: 941px) {
-  .memberNav {
-    gap: 14px;
-  }
-  .memberNav a {
-    font-size: 0.9rem;
-  }
-  .memberNav a svg {
-    display: none;
-  }
-}
-@media (max-width: 940px) {
-  .guestHeader .navWrap {
-    flex-wrap: wrap;
-    gap: 0;
-    padding: 12px 0 0;
-  }
-  .memberNav {
-    gap: 0;
-  }
-  .memberNav a {
-    padding-inline: 2px;
-  }
-}
-@media (min-width: 621px) and (max-width: 780px) {
-  .memberNav a {
-    font-size: 0.875rem;
-  }
-  .memberNav a svg {
-    display: none;
-  }
-}
 @media (max-width: 555px) {
-  .memberNav .navLong {
-    display: none;
-  }
-  .memberNav .navShort {
-    display: inline;
-  }
-  .memberNav a {
-    padding-inline: 0;
-    font-size: clamp(0.675rem, 3.02vw, 0.8rem);
-  }
   .full .playerLabel {
     flex-direction: column;
     align-items: flex-start;
@@ -642,9 +575,6 @@ h2 .playerLabel .elo {
   }
 }
 @media (max-width: 360px) {
-  .memberNav a {
-    font-size: 0.625rem;
-  }
   .person small {
     display: none;
   }

@@ -5,7 +5,15 @@ import { dateTime } from './views'
 
 type Call = <T>(body?: Record<string, unknown>, path?: string) => Promise<T>
 
-export function FeedbackPage({ player, request }: { player: Player; request: Call }) {
+export function FeedbackPage({
+  player,
+  owner,
+  request,
+}: {
+  player: Player
+  owner: boolean
+  request: Call
+}) {
   const [message, write] = useState('')
   const [category, choose] = useState<string>(topics[0])
   const [result, set] = useState<Receipt>()
@@ -30,7 +38,7 @@ export function FeedbackPage({ player, request }: { player: Player; request: Cal
     <div className="feedbackPage">
       <div className="pageHeading">
         <h1>Feedback</h1>
-        {!!player.admin && (
+        {owner && (
           <a className="outline" href="#inbox">
             <Inbox />
             Admin inbox
@@ -54,10 +62,10 @@ export function FeedbackPage({ player, request }: { player: Player; request: Cal
         </section>
       ) : (
         <form className="panel feedbackForm" onSubmit={submit}>
-          <h2>Write to the club admin</h2>
+          <h2>Write to the club owner</h2>
           <p>
-            Suggest an activity, report a problem, or ask about the club. Only the admin can read your
-            message in the club inbox and by email.
+            Suggest an activity, report a problem, or ask about the club. Only the club owner can read
+            your message in the club inbox and by email.
           </p>
           <label>
             Topic
@@ -74,7 +82,7 @@ export function FeedbackPage({ player, request }: { player: Player; request: Cal
             Message <small className="muted">{message.length.toLocaleString('en-US')}/2,000</small>
             <textarea
               rows={7}
-              placeholder="What would you like the admin to know?"
+              placeholder="What would you like the club owner to know?"
               maxLength={2000}
               required
               disabled={busy}

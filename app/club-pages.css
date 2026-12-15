@@ -1,0 +1,387 @@
+/* Keep the columns aligned with the four headings at every desktop width. */
+.clubBar {
+  position: relative;
+  z-index: 10;
+}
+.clubBar .navWrap,
+.clubAlignment {
+  display: grid;
+  grid-template-columns: minmax(242px, 1fr) minmax(0, 704px) minmax(143px, 0.73fr);
+  gap: clamp(16px, 2.15vw, 32px);
+  align-items: center;
+  padding-block: 0;
+  min-height: 82px;
+}
+.clubBar .navWrap > :last-child {
+  justify-self: end;
+  flex-wrap: nowrap;
+}
+.clubNav {
+  align-self: stretch;
+  display: flex;
+}
+.clubHeadings,
+.clubColumns {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr 1fr;
+  width: 100%;
+}
+.clubHeading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  font-weight: 620;
+  color: var(--ink);
+}
+.clubHeading + .clubHeading:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 17px;
+  width: 1px;
+  background: #c7d2e2;
+}
+.clubHeading a {
+  display: flex;
+  align-items: center;
+  padding-left: 18px;
+  height: 100%;
+  white-space: nowrap;
+}
+.clubHeading button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 32px;
+  color: var(--muted);
+}
+.clubHeading svg {
+  width: 16px;
+  height: 16px;
+}
+.clubHeadings:not(:has(.browsing)) .clubHeading.current,
+.clubHeading.browsing,
+.clubHeading:hover,
+.clubHeading button:hover,
+.clubHeading button:focus-visible {
+  color: var(--blue);
+}
+.clubHeadings:not(:has(.browsing)) .clubHeading.current:after,
+.clubHeading.browsing:after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  height: 3px;
+  left: 12%;
+  right: 12%;
+  background: var(--blue);
+  border-radius: 3px 3px 0 0;
+}
+.clubHeading.browsing svg {
+  transform: rotate(180deg);
+  color: var(--blue);
+}
+.clubDropdown {
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+  background: white;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 18px 30px -18px #132f5738;
+  max-height: calc(100dvh - 82px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.clubAlignment {
+  margin: auto;
+  width: min(var(--max), 92%);
+}
+.clubColumns {
+  grid-column: 2;
+}
+.clubColumn {
+  padding: 15px 4px 19px;
+  min-width: 0;
+  text-align: center;
+}
+.clubColumn + .clubColumn {
+  border-left: 1px solid var(--line);
+}
+.clubColumn a {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px;
+  line-height: 1.35;
+  min-height: 40px;
+  border-radius: 7px;
+  font-size: 0.91rem;
+  font-weight: 500;
+  color: #445775;
+}
+.clubColumn a[aria-current] {
+  color: var(--blue);
+  font-weight: 700;
+}
+.clubColumn a:hover,
+.clubColumn a:focus-visible {
+  background: var(--sky);
+  color: var(--navy);
+}
+.clubColumn strong,
+.compactMenu {
+  display: none;
+}
+.rosterActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.rosterActions select {
+  font-size: 0.9rem;
+  font-weight: 590;
+  padding: 8px 34px 8px 12px;
+  min-width: 112px;
+}
+.rosterActions .link {
+  font-size: 0.875rem;
+  min-height: 38px;
+}
+.rosterRow:not(.row) > div:first-child {
+  flex: 1 1 195px;
+}
+.rosterRow .playerLabel {
+  font-weight: 660;
+}
+.aboutArticle {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  overflow: hidden;
+}
+.aboutCopy {
+  padding: clamp(25px, 4.5vw, 66px);
+  align-self: center;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.aboutCopy h2 {
+  display: block;
+  font-size: clamp(1.9rem, 3.2vw, 2.85rem);
+  color: var(--navy);
+}
+.aboutCopy h2:before {
+  content: '';
+  display: block;
+  height: 4px;
+  width: 53px;
+  background: #c8a368;
+  margin-bottom: 24px;
+}
+.aboutCopy p {
+  line-height: 1.7;
+  margin-top: 24px;
+  color: #425875;
+  font-size: 1.03rem;
+}
+.aboutCopy .aboutLead {
+  font-size: clamp(1.1rem, 1.5vw, 1.25rem);
+  font-weight: 520;
+  line-height: 1.55;
+  color: var(--ink);
+  margin-top: 14px;
+}
+.aboutArticle > img {
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+  max-height: 670px;
+  object-fit: cover;
+  align-self: start;
+}
+.aboutLinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 36px;
+  margin: 24px 0;
+}
+.aboutEditor {
+  padding: var(--pad);
+}
+.aboutEditor label {
+  display: block;
+  margin-top: 20px;
+  font-weight: 640;
+}
+.aboutEditor input,
+.aboutEditor textarea {
+  margin-top: 7px;
+}
+.aboutActions {
+  margin-bottom: 26px;
+}
+@media (max-width: 1130px) {
+  .clubBar .navWrap,
+  .clubAlignment {
+    width: 94%;
+    gap: 12px;
+    grid-template-columns: minmax(213px, 1fr) minmax(0, 704px) minmax(147px, 0.73fr);
+  }
+  .clubHeading {
+    font-size: 0.95rem;
+  }
+  .clubHeading a {
+    padding-left: 10px;
+  }
+  .clubHeading button {
+    width: 27px;
+  }
+  .clubColumn a {
+    font-size: 0.865rem;
+  }
+}
+@media (max-width: 960px) {
+  .clubBar .navWrap {
+    display: flex;
+    min-height: 70px;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 18px;
+    padding: 0;
+  }
+  .clubBar .brand {
+    margin-right: auto;
+  }
+  .clubNav {
+    order: 3;
+    align-items: center;
+  }
+  .clubHeadings {
+    display: none;
+  }
+  .compactMenu {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 44px;
+    min-width: 40px;
+    font-weight: 620;
+  }
+  .compactMenu svg {
+    width: 24px;
+    height: 24px;
+  }
+  .compactMenu[aria-expanded='true'] {
+    color: var(--blue);
+  }
+  .clubDropdown {
+    max-height: calc(100dvh - 70px);
+  }
+  .clubAlignment {
+    display: block;
+  }
+  .clubColumn {
+    padding: 20px 8px;
+  }
+  .clubColumn strong {
+    display: block;
+    color: var(--navy);
+    font-family: var(--heading);
+    margin-bottom: 6px;
+  }
+  .clubColumn a {
+    min-height: 44px;
+    font-size: 0.96rem;
+  }
+}
+@media (max-width: 760px) {
+  .clubColumns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .clubColumn:nth-child(odd) {
+    border-left: 0;
+  }
+  .clubColumn:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .clubColumn {
+    text-align: left;
+    padding: 16px 12px;
+  }
+  .clubColumn strong {
+    padding-inline: 6px;
+  }
+  .clubColumn a {
+    justify-content: flex-start;
+  }
+  .aboutArticle {
+    display: flex;
+    flex-direction: column;
+  }
+  .aboutArticle > img {
+    height: 200px;
+    min-height: 0;
+    object-position: 50% 52%;
+  }
+}
+@media (max-width: 540px) {
+  .compactMenu span {
+    display: none;
+  }
+  .clubBar .navWrap {
+    gap: 9px;
+    width: 94%;
+  }
+  .clubBar .account {
+    gap: 6px;
+  }
+  .clubBar .guestTitle {
+    display: none;
+  }
+  .clubColumn a {
+    font-size: 0.915rem;
+  }
+  .aboutCopy p {
+    font-size: 1rem;
+  }
+  .aboutCopy .aboutLead {
+    font-size: 1.1rem;
+  }
+}
+@media (max-width: 420px) {
+  .clubBar .navWrap {
+    gap: 4px;
+  }
+  .clubBar .brand {
+    font-size: 1rem;
+    gap: 6px;
+  }
+  .clubBar .brand img {
+    width: 34px;
+    height: 34px;
+  }
+  .clubBar .account {
+    gap: 2px;
+  }
+  .clubBar .userBtn svg {
+    display: none;
+  }
+  .clubColumn {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 350px) {
+  .clubBar .brand {
+    font-size: 0.92rem;
+  }
+  .clubBar .navWrap {
+    gap: 2px;
+  }
+  .clubColumn a {
+    font-size: 0.86rem;
+  }
+}

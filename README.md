@@ -8,18 +8,21 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 | --- | --- | --- | --- |
 | View club standings, player handles, ratings and the last ten club results per player | Yes | Yes | Yes |
 | Browse openings, replay variations and use the Stockfish analysis board | Yes | Yes | Yes |
+| View About Us | Yes | Yes | Yes |
+| Edit About Us | — | — | Yes |
 | View tournament brackets and history | Yes | Yes | Yes |
 | Enter a tournament during open signups | If enabled | Yes | Yes |
 | Create tournaments, manage signups, draw brackets and change results | — | — | Yes |
 | Edit your own profile and read members’ bios | — | Yes | Yes |
 | Submit feedback | — | Yes | Yes |
-| Read the feedback inbox and retry pending mail | — | — | Yes |
+| Read feedback, retry email and access email controls | — | — | Owner only |
+| Grant or remove admin access | — | — | Owner only |
 | Link a Chess.com username and sync games | — | Yes | Yes |
 | See grades, full game histories and assignments | — | Yes | Yes |
 | Publish assignments, review progress and import assignments | — | — | Yes |
 | Manage invite codes and pause or restore memberships | — | — | Yes |
 
-Everyone creates an account and verifies their email. Guests can enter an invitation code at any time to become members. Visitors who have not signed in see the account screen only. The server checks roles on every club request. A Firebase user ID set by the site owner determines who can administer the club. Signing up first grants no extra privileges.
+Everyone creates an account and verifies their email. Guests can enter an invitation code at any time to become members. Visitors who have not signed in see the account screen only. The server checks roles on every club request. The configured Firebase user ID identifies the permanent owner. The owner can grant additional admin roles in the club roster. Signing up first grants no extra privileges.
 
 On a personal device, select **Remember me** during sign-in or registration to stay signed in across visits. Leave it unchecked for a tab-only session on a shared computer. Select **Sign out** in the account menu when finished. Firebase manages the session.
 
@@ -76,9 +79,23 @@ In **Firebase Authentication → Settings → Authorized domains**, add the host
 5. Share the site link with guests. Give the separate code privately to members. After registration and email verification, they can enter it and choose their grade under **Join as a member**. They will appear on the leaderboard once they link Chess.com.
 6. Before inviting the whole club, use a second account to check that guests can practice, private profile details stay hidden and an invite unlocks member features.
 
+### Navigation and About Us
+
+Hover over the desktop headings or use the arrows to reveal all four columns. Press the down arrow on a heading to focus the first link in that section. Escape closes the menu. On phones, tap the menu icon.
+
+Guests and members can read **About Us → Our club**. The owner and admins can open **Edit page**, change the title, introduction and club details, then preview and save. Keep private information and invitation codes off this page. If someone else updates the page while you edit, copy your draft before loading their changes.
+
+### Admin roles
+
+1. As the owner, open **Club → Administration**. Find the active member in **Members**. Check their member number against **My profile** on their screen, as names and Chess.com handles are user-supplied.
+2. Change **Member** to **Admin** and confirm **Make admin**. Change it back to **Member** to remove administrative access. Games and club membership stay intact.
+3. Extra admins can manage ordinary members, invitations, tournaments, assignments, and About Us. Only the owner can change roles, read the feedback inbox and use the email controls. Admins cannot pause an owner or another admin.
+
+Leave **ADMIN_UID** set to the owner's Firebase UID. Additional roles and About Us edits are stored in D1 and automatically appear in other open tabs on the next refresh.
+
 ### Tournaments
 
-Open **Tournaments** (called **Events** on small screens). As admin, choose **New tournament**, name the event and choose a game format.
+Open **Tournaments** (on mobile, **Tournaments → Current tournaments**). As admin, choose **New tournament**, name the event and choose a game format.
 
 - For an immediate draw, choose **Select members and draw now**, pick 2–64 members and choose **Draw bracket**.
 - For registration, choose **Open signups**. You can preselect members and optionally enable **Allow guests to sign up** for this event. Guests use a tournament alias. Registration gives them no other member permissions. The admin can remove entrants and draw the bracket when everyone is ready.
@@ -101,11 +118,11 @@ The speaker button beside **Flip** controls move sounds on both the opening repl
 
 ### Admin sign-in email
 
-Sign in with the current admin account. Open **Admin → Change sign-in email**, enter the new email twice, and confirm your current password. Open the verification link in the new mailbox, sign out, and sign back in with the same password. This updates the email on the existing Firebase account. Leave **ADMIN_UID** and **ADMIN_EMAIL** unchanged. The first controls admin access and the second is the separate feedback destination.
+Sign in with the owner account. Open **Admin → Change sign-in email**, enter the new email twice, and confirm your current password. Open the verification link in the new mailbox, sign out, and sign back in with the same password. This updates the email on the existing Firebase account. Leave **ADMIN_UID** and **ADMIN_EMAIL** unchanged. The first identifies the owner and the second is the separate feedback destination.
 
 ### Feedback by email
 
-The Worker creates the new D1 tables automatically. Members can open **Feedback** from the avatar menu or page footer. The admin can read messages under **Admin → Feedback inbox** even when email is unavailable. The inbox stores the category, message, author number, Chess.com handle if linked, and timestamps. Each member can send one message per minute and up to five in any 24 hours.
+The Worker creates the new D1 tables automatically. Members can open **Feedback** from the avatar menu or page footer. The owner can read messages under **Admin → Feedback inbox** even when email is unavailable. The inbox stores the category, message, author number, Chess.com handle if linked, and timestamps. Each member can send one message per minute and up to five in any 24 hours.
 
 1. Create a sending-only key in [Resend](https://resend.com/api-keys). For initial testing with the default sender, use the email address of the Resend account as the sole recipient.
 2. In **Cloudflare → Workers & Pages → spps-chess-club → Settings → Variables and Secrets**, add **RESEND_API_KEY** and **ADMIN_EMAIL** as runtime secrets. Select **Deploy**. For regular production sending, verify a sender domain in Resend and add **FEEDBACK_FROM** as a plain sender address on that domain, such as club@example.org. The Worker uses onboarding@resend.dev when this setting is absent.

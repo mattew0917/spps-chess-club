@@ -244,43 +244,6 @@ small,
   font-size: 1.375rem;
   color: #082858;
 }
-nav {
-  align-self: stretch;
-  display: flex;
-  align-items: stretch;
-  gap: clamp(20px, 2.4vw, 38px);
-}
-nav a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #516077;
-  font-size: 0.96875rem;
-  position: relative;
-  gap: 8px;
-  font-weight: 560;
-}
-nav a svg {
-  width: 19px;
-  height: 19px;
-}
-nav a[aria-current],
-nav a:hover {
-  color: var(--blue);
-}
-nav a[aria-current] {
-  font-weight: 680;
-}
-nav a[aria-current]:after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  background: var(--blue);
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 4px 4px 0 0;
-}
 .account,
 .userBtn,
 .bell {
@@ -1377,13 +1340,6 @@ dialog form p.error {
   .navWrap {
     gap: 16px;
   }
-  nav {
-    gap: 18px;
-  }
-  nav a {
-    font-size: 0.90625rem;
-    gap: 6px;
-  }
   .brand {
     font-size: 1.2rem;
     gap: 9px;
@@ -1454,17 +1410,6 @@ dialog form p.error {
     flex-wrap: wrap;
     gap: 0;
     padding-top: 12px;
-  }
-  nav {
-    order: 3;
-    flex-basis: 100%;
-    height: 52px;
-    justify-content: space-between;
-    gap: 0;
-  }
-  nav a {
-    padding-inline: 8px;
-    font-size: 0.9375rem;
   }
   .dashboard {
     grid-template-columns: minmax(0, 1fr) 304px;
@@ -1641,16 +1586,6 @@ dialog form p.error {
   .navWrap,
   .wrap {
     width: 92%;
-  }
-  nav a {
-    flex-direction: column;
-    font-size: 0.81rem;
-    gap: 4px;
-    padding: 8px 0 10px;
-  }
-  nav {
-    height: auto;
-    margin-top: 9px;
   }
   .brand {
     font-size: 1.15rem;
@@ -1875,9 +1810,6 @@ dialog form p.error {
   .userBtn svg,
   .gameRow .avatar {
     display: none;
-  }
-  nav a {
-    font-size: 0.75rem;
   }
   .progress,
   .due {
