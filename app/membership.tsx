@@ -4,6 +4,9 @@ import {
   KeyRound,
   Mail,
   BookOpen,
+  ChartNoAxesCombined,
+  Trophy,
+  GitFork,
   Inbox,
   Copy,
   Check,
@@ -24,7 +27,8 @@ import {
   label,
   display,
 } from '../lib/club'
-import { Avatar, Ranking, GameList, shortDate, dateTime } from './views'
+import { Avatar, Ranking, GameList, PlayerLabel, shortDate, dateTime } from './views'
+import { GradeField } from './profile'
 
 type Call = (body?: Record<string, unknown>, path?: string) => Promise<Club>
 export function GuestPortal({
@@ -32,11 +36,13 @@ export function GuestPortal({
   api,
   accept,
   library,
+  area,
 }: {
   club: Club
   api: Call
   accept: (c: Club) => void
   library: ReactNode
+  area: string
 }) {
   const [filter, filterBy] = useState<Filter>('all'),
     [selected, show] = useState<number>()
@@ -65,14 +71,18 @@ export function GuestPortal({
     return () => {
       valid = false
     }
-  }, [selected])
+  }, [selected, club.revision])
+  useEffect(() => {
+    if (area !== 'dashboard') show(undefined)
+  }, [area])
   async function join(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     wait(true)
     warn('')
-    const code = new FormData(e.currentTarget).get('code')
+    const form = new FormData(e.currentTarget)
+    const code = form.get('code')
     try {
-      const c = await api({ action: 'join', code })
+      const c = await api({ action: 'join', code, grade: Number(form.get('grade')) })
       location.hash = 'dashboard'
       accept(c)
     } catch (e) {
@@ -89,6 +99,26 @@ export function GuestPortal({
             <img src="/spps.png" width={49} height={49} alt="" />
             SPPS Chess Club
           </a>
+          <nav aria-label="Main">
+            {(
+              [
+                ['dashboard', 'Leaderboard', Trophy],
+                ['tournaments', 'Tournaments', GitFork],
+                ['analysis', 'Analysis', ChartNoAxesCombined],
+                ['openings', 'Openings', BookOpen],
+              ] as const
+            ).map(([key, title, Icon]) => (
+              <a
+                key={key}
+                href={'#' + key}
+                onClick={() => show(undefined)}
+                aria-current={key === area ? 'page' : undefined}
+              >
+                <Icon />
+                {title}
+              </a>
+            ))}
+          </nav>
           <div className="row">
             <span className="guestTitle">Guest</span>
             <button className="link" onClick={() => signOut(getAuth())}>
@@ -111,12 +141,6 @@ export function GuestPortal({
           <>
             <div className="pageHeading">
               <h1>{member ? 'Player profile' : 'Club leaderboard'}</h1>
-              {!member && (
-                <a href="#openings" className="outline">
-                  <BookOpen />
-                  Openings
-                </a>
-              )}
 
               {member && (
                 <button className="link" onClick={() => show(undefined)}>
@@ -133,7 +157,9 @@ export function GuestPortal({
                       <div className="row">
                         <Avatar player={member} size={58} />
                         <div>
-                          <h2>{display(member)}</h2>
+                          <h2>
+                            <PlayerLabel player={member} />
+                          </h2>
                           <p>
                             Rank #{rank?.rank} · {rank?.wins} club wins
                           </p>
@@ -173,7 +199,7 @@ export function GuestPortal({
                 </h2>
                 <p>
                   You’re viewing the club as a guest. Use an invite code from your admin to link
-                  Chess.com, complete assignments and analyze games.
+                  Chess.com and complete assignments. Only members and the admin see your grade.
                 </p>
                 <form onSubmit={join}>
                   <label>
@@ -188,6 +214,7 @@ export function GuestPortal({
                       spellCheck={false}
                     />
                   </label>
+                  <GradeField />
                   <button className="primary wide" disabled={busy}>
                     {busy ? 'Joining…' : 'Join club'}
                   </button>
@@ -235,7 +262,10 @@ export function Management({
   const expires = club.inviteExpires && club.inviteExpires > Date.now() ? club.inviteExpires : 0
   function memberAction(row: RosterRecord) {
     const paused = row.membership === 'suspended'
-    const whom = row.handle || 'member ' + row.id
+    const member = club.players.find((p) => p.id === row.id)
+    const whom = member
+      ? display(member) + ' · ' + (member.handle ? '@' + member.handle : 'Member ' + member.id)
+      : row.handle || 'member ' + row.id
     confirm({
       label: paused ? 'Restore access' : 'Pause access',
       text: paused
@@ -273,26 +303,31 @@ export function Management({
           </div>
           <div className="row rosterRow">
             <ShieldCheck className="blue" />
-            <b>{club.players.find((p) => p.id === club.self)?.handle || 'You'}</b>
+            <PlayerLabel player={club.players.find((p) => p.id === club.self)!} />
             <span className="push muted">Admin</span>
           </div>
-          {club.management?.map((row) => (
-            <div className="rosterRow" key={row.id}>
-              <div>
-                <b>{row.handle || 'Member ' + row.id}</b>
-                <small>
-                  {row.membership === 'suspended'
-                    ? 'Paused'
-                    : row.handle
-                      ? 'Joined ' + shortDate(row.requested)
-                      : 'Awaiting Chess.com link'}
-                </small>
+          {club.management?.map((row) => {
+            const member = club.players.find((p) => p.id === row.id)
+            return (
+              <div className="rosterRow" key={row.id}>
+                <div>
+                  {member ? <PlayerLabel player={member} /> : <b>{row.handle || 'Member ' + row.id}</b>}
+                  <small>
+                    {row.membership === 'suspended'
+                      ? 'Paused'
+                      : row.handle
+                        ? (member?.nickname ? '@' + row.handle + ' · ' : '') +
+                          'Joined ' +
+                          shortDate(row.requested)
+                        : 'Awaiting Chess.com link'}
+                  </small>
+                </div>
+                <button className="link" onClick={() => memberAction(row)} disabled={busy}>
+                  {row.membership === 'suspended' ? 'Restore access' : 'Pause access'}
+                </button>
               </div>
-              <button className="link" onClick={() => memberAction(row)} disabled={busy}>
-                {row.membership === 'suspended' ? 'Restore access' : 'Pause access'}
-              </button>
-            </div>
-          ))}
+            )
+          })}
           {!club.management?.length && (
             <div className="empty">Members will appear here after they redeem an invite code.</div>
           )}

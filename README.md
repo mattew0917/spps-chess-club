@@ -7,12 +7,15 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 | Action | Guest | Member | Admin |
 | --- | --- | --- | --- |
 | View club standings, player handles, ratings and the last ten club results per player | Yes | Yes | Yes |
-| Browse opening guides and replay variations | Yes | Yes | Yes |
+| Browse openings, replay variations and use the Stockfish analysis board | Yes | Yes | Yes |
+| View tournament brackets and history | Yes | Yes | Yes |
+| Enter a tournament during open signups | If enabled | Yes | Yes |
+| Create tournaments, manage signups, draw brackets and change results | — | — | Yes |
 | Edit your own profile and read members’ bios | — | Yes | Yes |
 | Submit feedback | — | Yes | Yes |
 | Read the feedback inbox and retry pending mail | — | — | Yes |
 | Link a Chess.com username and sync games | — | Yes | Yes |
-| See full game histories, assignments and the Stockfish board | — | Yes | Yes |
+| See grades, full game histories and assignments | — | Yes | Yes |
 | Publish assignments, review progress and import assignments | — | — | Yes |
 | Manage invite codes and pause or restore memberships | — | — | Yes |
 
@@ -67,17 +70,32 @@ In **Firebase Authentication → Settings → Authorized domains**, add the host
 ### 4. Start the club
 
 1. Visit the deployed URL and sign in with the account created in step 1. Open the verification email, follow the link, then choose **I’ve verified my email** on the club site.
-2. Check that **Admin** appears on the dashboard. If you land on the guest page, check the production `ADMIN_UID`, confirm you selected the right Firebase project, and reload the page.
+2. Choose your grade and check that **Admin** appears on the dashboard. If you land on the guest page, check the production `ADMIN_UID`, confirm you selected the right Firebase project, and reload the page.
 3. Select **Connect Chess.com** and enter your own public username. Account linking imports public game data and does not prove ownership of the handle.
 4. In **Admin**, choose **Create invite code**. Copy it immediately. The code is reusable for 30 days, and only its hash is stored. Use **Replace code** if you lose it or **Revoke** to stop new joins. Existing memberships stay active.
-5. Share the site link with guests. Give the separate code privately to members. After registration and email verification, they can enter it under **Join as a member**. They will appear on the leaderboard once they link Chess.com.
-6. Before inviting the whole club, use a second account to check that guest access is read-only and an invite unlocks member features.
+5. Share the site link with guests. Give the separate code privately to members. After registration and email verification, they can enter it and choose their grade under **Join as a member**. They will appear on the leaderboard once they link Chess.com.
+6. Before inviting the whole club, use a second account to check that guests can practice, private profile details stay hidden and an invite unlocks member features.
+
+### Tournaments
+
+Open **Tournaments** (called **Events** on small screens). As admin, choose **New tournament**, name the event and choose a game format.
+
+- For an immediate draw, choose **Select members and draw now**, pick 2–64 members and choose **Draw bracket**.
+- For registration, choose **Open signups**. You can preselect members and optionally enable **Allow guests to sign up** for this event. Guests use a tournament alias. Registration gives them no other member permissions. The admin can remove entrants and draw the bracket when everyone is ready.
+- Draws use random single elimination with automatic first-round byes. After each game, select the match, choose its winner and save. The final sends the tournament to **History**. Cancelled events also stay there.
+- To correct a result, open the bracket, including from **History**, and select the match again. Clearing or changing its winner clears dependent results. An unfinished final moves the event back to **Current**.
+
+Only eligible Chess.com games between linked members count toward the club leaderboard. Recording a tournament result never awards a second win.
 
 ### Profiles and openings
 
+Members and the admin choose a grade from 1 to 12 when joining or on their first visit after the update. Only members and the admin see the grade, for example **John (G10)**. The rating beside a name uses Rapid, then Blitz, Bullet or Daily when no format is selected. A specific format shows its own rating or **Unrated**.
+
+An open tab checks for club changes about every 15 seconds while visible and when you return. Changes to player information and tournaments appear without reloading a study board. Chess.com data still comes from the usual sync. The Worker creates the new D1 tables and triggers automatically on the existing database.
+
 Open the avatar menu, then **My profile → Edit profile**. The optional display name, about text, chess avatar and favorite opening are visible to active members. Clearing the display name restores the Chess.com username or member label. Edits leave results and permissions unchanged.
 
-Choose **Openings** to browse 24 guides. Each guide stops at the defining position of the opening. Choose **Browse** under its board for named continuations. Search for an opening, variation, ECO code or sequence such as **1. e4 c5**. Select a move to replay it, use the arrow keys with the board focused, or flip the board. For a variation, the notes describe the parent opening. Members can select **Analyze position** to continue from the displayed move with Stockfish.
+Choose **Openings** to browse 24 guides. Each guide stops at the defining position of the opening. Choose **Browse** under its board for named continuations. Search for an opening, variation, ECO code or sequence such as **1. e4 c5**. Select a move to replay it, use the arrow keys with the board focused, or flip the board. For a variation, the notes describe the parent opening. Guests and members can select **Analyze position** to continue from the displayed move with Stockfish.
 
 The speaker button beside **Flip** controls move sounds on both the opening replay and the analysis board. Sounds start enabled and the browser remembers your choice. The site synthesizes the sounds locally using Web Audio.
 

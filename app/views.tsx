@@ -20,6 +20,8 @@ import {
   modes,
   label,
   display,
+  playerName,
+  rating,
   standings,
   type Task,
   type Player,
@@ -58,7 +60,7 @@ export function Avatar({ player: p, size = 36 }: { player: Player; size?: number
       className="avatar initials"
       style={{ width: size, height: size, background: color, fontSize: size * 0.41 }}
     >
-      {Array.from(display(p)).slice(0, 2).join('').toUpperCase()}
+      {Array.from(playerName(p)).slice(0, 2).join('').toUpperCase()}
     </span>
   )
 }
@@ -99,6 +101,16 @@ function Medal({ rank }: { rank: number }) {
         {rank}
       </text>
     </svg>
+  )
+}
+export function PlayerLabel({ player, format = 'all' }: { player: Player; format?: Filter }) {
+  return (
+    <span className="playerLabel">
+      <b>{display(player)}</b>
+      <span className="elo" title="Chess.com rating">
+        {rating(player, format)}
+      </span>
+    </span>
   )
 }
 export function Ranking({
@@ -161,7 +173,7 @@ export function Ranking({
             <Medal rank={rank} />
             <span className="person">
               <Avatar player={p} />
-              <b>{display(p)}</b>
+              <PlayerLabel player={p} format={filter} />
               {p.id === club.self && <small>You</small>}
             </span>
             <strong>{wins}</strong>
@@ -233,14 +245,21 @@ export function GameList({
             {other ? (
               <button className="person" onClick={() => profile(other.id)}>
                 <Avatar player={other} size={34} />
-                <b>{display(other)}</b>
+                <PlayerLabel player={other} format={g.mode} />
               </button>
             ) : (
               <span className="person">
                 <span className="avatar initials">
                   <ChessKnight />
                 </span>
-                <b>{g.opponent}</b>
+                <span className="playerLabel">
+                  <b>{g.opponent}</b>
+                  {g.rating && (
+                    <span className="elo">
+                      {label(g.mode)} {g.rating}
+                    </span>
+                  )}
+                </span>
               </span>
             )}
             <span className={'result ' + g.result}>{g.result}</span>
@@ -528,7 +547,7 @@ export function TaskDetails({
             {club.players.map((member) => (
               <button className="row" key={member.id} onClick={() => open(member.id)}>
                 <Avatar player={member} />
-                <b>{display(member)}</b>
+                <PlayerLabel player={member} format={task.mode} />
                 <span className="push">
                   {task.counts[member.id] || 0} / {task.target}
                 </span>

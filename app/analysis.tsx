@@ -142,7 +142,7 @@ export default function Analysis({
   onHistory,
 }: {
   game: (Pick<Game, 'pgn' | 'color'> & { study?: boolean }) | null
-  onHistory: () => void
+  onHistory?: () => void
 }) {
   const initial = useMemo(() => {
     try {
@@ -509,11 +509,17 @@ export default function Analysis({
             <div className="moveList" ref={scroll}>
               {!current.moves.length ? (
                 <div className="empty">
-                  Move a piece, import a PGN, or{' '}
-                  <button className="link" onClick={onHistory}>
-                    choose a recent game
-                  </button>
-                  .
+                  {onHistory ? (
+                    <>
+                      Move a piece, import a PGN, or{' '}
+                      <button className="link" onClick={onHistory}>
+                        choose a recent game
+                      </button>
+                      .
+                    </>
+                  ) : (
+                    'Move a piece or import a PGN to start analyzing.'
+                  )}
                 </div>
               ) : (
                 Array.from(

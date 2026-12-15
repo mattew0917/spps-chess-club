@@ -9,6 +9,7 @@ export type Player = {
   wins: Partial<Record<Mode, number>>
   name?: string
   nickname?: string | null
+  grade?: number | null
   bio?: string | null
   avatar?: string | null
   favorite?: string | null
@@ -38,6 +39,8 @@ export type Task = {
   counts: Record<number, number>
 }
 export type Club = {
+  revision: number
+  needsGrade?: boolean
   management?: RosterRecord[]
   guest?: boolean
   code?: string
@@ -51,8 +54,13 @@ export type Club = {
 }
 export const label = (mode: Filter) =>
   mode === 'all' ? 'All formats' : mode.charAt(0).toUpperCase() + mode.slice(1)
-export const display = (p: Player) =>
+export const playerName = (p: Player) =>
   p.name || p.nickname || p.handle || (p.admin ? 'Club admin' : 'Member ' + p.id)
+export const display = (p: Player) => playerName(p) + (p.grade ? ' (G' + p.grade + ')' : '')
+export function rating(p: Player, filter: Filter = 'all') {
+  const mode = filter === 'all' ? modes.find((m) => p[m]) : filter
+  return mode && p[mode] ? label(mode) + ' ' + p[mode] : 'Unrated'
+}
 export function score(p: Player, filter: Filter = 'all') {
   return (filter === 'all' ? [...modes] : [filter]).reduce<number>((a, b) => a + (p.wins[b] || 0), 0)
 }

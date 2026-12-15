@@ -6,6 +6,26 @@ import { Avatar } from './views'
 
 const choices = [...openings].sort((a, b) => a.name.localeCompare(b.name))
 
+export function GradeField({ value }: { value?: number | null }) {
+  return (
+    <label className="gradeField">
+      Grade
+      <span className="with-select">
+        <select name="grade" required defaultValue={value ?? ''}>
+          <option value="" disabled>
+            Select your grade
+          </option>
+          {Array.from({ length: 12 }, (_, i) => (
+            <option key={i} value={i + 1}>
+              Grade {i + 1}
+            </option>
+          ))}
+        </select>
+        <ChevronDown />
+      </span>
+    </label>
+  )
+}
 export function ProfileDetails({ player }: { player: Player }) {
   const favorite = openings.find((o) => o.id === player.favorite)
   if (!player.bio && !favorite) return null
@@ -47,6 +67,7 @@ export function ProfileEditor({
           action: 'profile',
           owner: player.id,
           nickname,
+          grade: Number(new FormData(e.currentTarget).get('grade')),
           avatar,
           bio,
           favorite: new FormData(e.currentTarget).get('favorite'),
@@ -68,6 +89,7 @@ export function ProfileEditor({
           placeholder={player.handle || (player.admin ? 'Club admin' : 'Member ' + player.id)}
         />
       </label>
+      <GradeField value={player.grade} />
       <fieldset className="avatarChoices">
         <legend>Avatar</legend>
         {avatars.map((value) => (

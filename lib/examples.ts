@@ -114,5 +114,5 @@ export function examples(now: number): Club & { history: Game[][] } {
         list.filter((g) => g.mode === t.mode && g.ended >= t.start && g.ended <= t.due).length,
       ]),
     )
-  return { self: 1, sample: true, tasks, games: history[0], players, more: false, history }
+  return { revision: 0, self: 1, sample: true, tasks, games: history[0], players, more: false, history }
 }

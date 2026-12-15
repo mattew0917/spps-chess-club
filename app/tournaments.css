@@ -1,0 +1,574 @@
+.eventTabs,
+.eventTabs a,
+.eventSubmit,
+.eventSummary,
+.champion,
+.eventMeta,
+.eventList > a,
+.drawBar,
+.roundNav,
+.resultChoice {
+  display: flex;
+  align-items: center;
+}
+.eventTabs {
+  gap: 26px;
+  border-bottom: 1px solid var(--line);
+  margin: -10px 0 22px;
+}
+.eventTabs a {
+  gap: 7px;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 12px 2px;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+}
+.eventTabs a:hover,
+.eventTabs a[aria-current] {
+  color: var(--blue);
+  border-color: currentColor;
+}
+.eventBack {
+  margin: -7px 0 14px;
+}
+.tournamentPage h3 {
+  font-family: var(--heading);
+  font-size: 1.0625rem;
+  margin: 0 0 14px;
+}
+.noEvents {
+  padding: 68px var(--pad);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 11px;
+}
+.noEvents > svg {
+  color: var(--blue);
+  width: 38px;
+  height: 38px;
+  margin-bottom: 8px;
+}
+.noEvents p,
+.eventSettings small,
+.eventRoster small,
+.joinEvent small,
+.joinEvent p,
+.entrants p,
+.eventSubmit > span,
+.eventResult small,
+.eventMeta,
+.drawBar {
+  color: var(--muted);
+}
+.noEvents p {
+  max-width: 42ch;
+}
+.eventList > a {
+  gap: 20px;
+  padding: 22px var(--pad);
+}
+.eventList > a + a {
+  border-top: 1px solid var(--line);
+}
+.eventList > a:hover {
+  background: var(--sky);
+}
+.eventList > a:focus-visible {
+  outline-offset: -4px;
+}
+.eventIcon {
+  display: grid;
+  place-items: center;
+  background: var(--sky);
+  color: var(--blue);
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.eventIcon svg {
+  width: 25px;
+  height: 25px;
+}
+.eventName,
+.eventSummary > div,
+.champion > div,
+.eventResult,
+.memberChoices label > span {
+  min-width: 0;
+}
+.eventName h2,
+.eventSummary h2 {
+  display: block;
+  max-width: 100%;
+}
+.eventMeta {
+  font-size: 0.90625rem;
+  gap: 7px;
+  margin-top: 5px;
+}
+.eventMeta svg {
+  width: 16px;
+}
+.eventResult {
+  margin-left: auto;
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+}
+.eventState {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  font-weight: 650;
+  border-radius: 6px;
+  padding: 4px 9px;
+  background: #edf1f6;
+  color: #485972;
+}
+.eventState.live {
+  background: var(--sky);
+  color: var(--blue);
+}
+.eventState.open,
+.eventState.finished {
+  background: #def6ea;
+  color: #086642;
+}
+.eventForm,
+.signupLayout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.eventForm > div,
+.signupLayout > div,
+.eventSummary {
+  padding: var(--pad);
+  min-width: 0;
+}
+.eventForm input:not([type='checkbox']):not([type='radio']),
+.eventForm select,
+.joinEvent input {
+  margin-top: 6px;
+}
+.eventForm input:is([type='checkbox'], [type='radio']) {
+  accent-color: var(--blue);
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.eventSettings > label:not(.check),
+.joinEvent label {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 610;
+  margin: 20px 0;
+}
+.eventSettings fieldset {
+  padding: 0;
+  margin: 24px 0 16px;
+  border: 0;
+}
+.eventSettings legend {
+  font-weight: 650;
+  padding: 0;
+}
+.eventOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+  margin: 16px 0 0;
+}
+.eventOption input {
+  position: relative;
+  top: 3px;
+}
+.eventOption small,
+.joinEvent small,
+.memberChoices small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.allowGuests {
+  margin: 12px 0 22px 30px;
+  color: var(--ink);
+}
+.eventRoster,
+.joinEvent {
+  border-left: 1px solid var(--line);
+}
+.eventSearch {
+  display: block;
+  position: relative;
+  margin: 15px 0 7px;
+}
+.eventSearch svg {
+  position: absolute;
+  left: 13px;
+  top: calc(50% - 9px);
+  color: var(--muted);
+}
+.eventSearch input {
+  padding-left: 40px;
+}
+.memberChoices {
+  max-height: 390px;
+  overflow-y: auto;
+}
+.memberChoices label,
+.entrants > .row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 57px;
+  padding: 9px 2px;
+}
+.memberChoices label {
+  cursor: pointer;
+  padding-inline: 6px;
+}
+.memberChoices label:hover {
+  background: var(--sky);
+}
+.memberChoices label + label,
+.entrants .row + .row {
+  border-top: 1px solid var(--line);
+}
+.eventSubmit {
+  gap: 18px;
+  flex-wrap: wrap;
+  grid-column: 1/-1;
+  border-top: 1px solid var(--line);
+}
+.eventForm .eventSubmit {
+  padding-block: 18px;
+}
+.eventSummary {
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.eventSummary h2 {
+  font-size: 1.5rem;
+}
+.champion {
+  gap: 12px;
+}
+.champion svg {
+  color: #a56d11;
+  fill: #ffdc69;
+  width: 32px;
+  height: 32px;
+}
+.champion small {
+  display: block;
+  color: var(--muted);
+}
+.eventDetail .playerLabel b,
+.memberChoices b,
+.eventResult b,
+.resultChoice b {
+  font-weight: 650;
+}
+.signupLayout {
+  grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr);
+}
+.joinEvent p {
+  margin-bottom: 18px;
+}
+.joinEvent p:last-child {
+  margin: 18px 0 0;
+}
+.resultChoice {
+  padding: 14px 15px;
+  gap: 14px;
+  justify-content: space-between;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  margin: 10px 0;
+}
+.resultChoice:hover,
+.resultChoice[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--sky);
+}
+.eventDialog .resultWarning {
+  color: #874714;
+  background: #fff4dc;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+.drawBar {
+  gap: 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 16px var(--pad);
+  font-size: 0.90625rem;
+}
+.roundNav {
+  gap: 4px;
+  display: none;
+}
+.roundNav button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  min-height: 38px;
+  border-radius: 8px;
+  color: var(--blue);
+}
+.roundNav button:hover {
+  background: var(--sky);
+}
+.roundNav select {
+  font-size: 0.90625rem;
+  padding: 7px 32px 7px 10px;
+  font-weight: 600;
+}
+.drawArea:has(.drawRound:nth-child(4)) .roundNav {
+  display: flex;
+}
+.drawArea {
+  padding-bottom: var(--pad);
+}
+.bracketView {
+  --space: 40px;
+  --join: #abbedc;
+  display: flex;
+  gap: var(--space);
+  align-items: stretch;
+  position: relative;
+  margin: 0 var(--pad);
+  overflow: auto;
+  max-height: 73vh;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-bottom: 12px;
+}
+.drawRound {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 252px;
+  min-width: 0;
+}
+.drawRound:only-child {
+  max-width: 500px;
+  margin-inline: auto;
+}
+.drawRound h3 {
+  font-size: 0.97rem;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: white;
+  padding: 6px 0 12px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.drawColumn {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.drawPair {
+  display: flex;
+  align-items: center;
+  min-height: 158px;
+  padding-block: 24px;
+  flex: 1;
+  position: relative;
+}
+.drawMatch {
+  width: 100%;
+  position: relative;
+}
+.matchLabel {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  position: absolute;
+  bottom: calc(100% + 4px);
+  color: var(--muted);
+  font-size: 0.77rem;
+  font-weight: 570;
+}
+.matchLabel svg {
+  width: 13px;
+  height: 13px;
+}
+.pairing {
+  display: block;
+  background: white;
+  border: 1px solid #cbd8e9;
+  border-radius: 11px;
+  overflow: hidden;
+  width: 100%;
+}
+button.pairing:hover,
+button.pairing:focus-visible {
+  border-color: var(--blue);
+}
+button.pairing:hover {
+  background: #f6f9ff;
+}
+.seat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 47px;
+  padding: 7px 12px;
+  font-size: 0.90625rem;
+}
+.seat + .seat {
+  border-top: 1px solid var(--line);
+}
+.seat .playerLabel {
+  justify-content: space-between;
+  width: 100%;
+  line-height: 1.28;
+}
+.seat.won {
+  background: #e3f6ed;
+  color: #0b6545;
+}
+.seat.won .elo {
+  color: #226344;
+}
+.seat .muted {
+  font-size: 0.84rem;
+}
+.drawRound:not(:last-child) .drawPair:after,
+.drawRound + .drawRound .drawPair:before {
+  content: '';
+  position: absolute;
+  width: calc(var(--space) / 2);
+  pointer-events: none;
+}
+.drawRound:not(:last-child) .drawPair:after {
+  left: 100%;
+  height: 50%;
+  border-right: 2px solid var(--join);
+}
+.drawRound:not(:last-child) .drawPair:nth-child(odd):after {
+  top: 50%;
+  border-top: 2px solid var(--join);
+  border-top-right-radius: 8px;
+}
+.drawRound:not(:last-child) .drawPair:nth-child(even):after {
+  bottom: 50%;
+  border-bottom: 2px solid var(--join);
+  border-bottom-right-radius: 8px;
+}
+.drawRound + .drawRound .drawPair:before {
+  right: 100%;
+  top: 50%;
+  border-top: 2px solid var(--join);
+}
+@media (max-width: 1020px) {
+  .roundNav {
+    display: flex;
+  }
+}
+@media (max-width: 760px) {
+  .eventForm,
+  .signupLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .eventRoster,
+  .joinEvent {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .signupLayout .joinEvent {
+    grid-row: 1;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .drawRound:not(.selectedRound) {
+    display: none;
+  }
+  .drawRound {
+    flex-basis: 100%;
+  }
+  .drawPair:after,
+  .drawPair:before {
+    display: none;
+  }
+  .drawPair {
+    min-height: 142px;
+  }
+  .drawRound h3 {
+    display: none;
+  }
+  .drawArea:not(:has(.drawRound:nth-child(2))) .drawRound h3 {
+    display: block;
+  }
+  .roundNav {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .drawBar {
+    padding-bottom: 5px;
+  }
+  .bracketView {
+    padding-bottom: 0;
+    max-height: 67vh;
+  }
+  .eventList > a {
+    gap: 10px;
+  }
+  .eventIcon {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .eventList > a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20px;
+  }
+  .eventList > a > svg {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .eventResult {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+  }
+  .eventSubmit > span {
+    width: 100%;
+  }
+  .eventSubmit .push {
+    margin: 0 auto 0 0;
+  }
+  .eventSummary .actions {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .eventSummary .actions .primary {
+    order: -1;
+  }
+  .eventName h2 {
+    font-size: 1.13rem;
+  }
+  .tournamentPage .pageHeading .primary {
+    font-size: 0.86rem;
+    padding-inline: 12px;
+  }
+  .eventMeta {
+    font-size: 0.84rem;
+  }
+}

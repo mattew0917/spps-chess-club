@@ -2,6 +2,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Bell,
+  GitFork,
+  GraduationCap,
   BookOpen,
   Pencil,
   MessageSquare,
@@ -23,7 +25,7 @@ import {
   CalendarDays,
 } from 'lucide-react'
 import {
-  display,
+  playerName,
   label,
   modes,
   standings,
@@ -38,6 +40,7 @@ import { GuestPortal, Management } from './membership'
 import { LogOut, ShieldCheck } from 'lucide-react'
 import {
   Avatar,
+  PlayerLabel,
   Ranking,
   Feature,
   GameList,
@@ -50,14 +53,24 @@ import {
 } from './views'
 import Analysis from './analysis'
 import AdminEmail from './admin-email'
-import { ProfileEditor, ProfileDetails } from './profile'
+import { ProfileEditor, ProfileDetails, GradeField } from './profile'
 import { FeedbackPage, FeedbackInbox } from './feedback'
+const Tournaments = lazy(() => import('./tournaments'))
 const Openings = lazy(() => import('./openings'))
 
+const shortTabs: Record<string, string> = {
+  Dashboard: 'Home',
+  Assignments: 'Tasks',
+  Leaderboard: 'Ranks',
+  Tournaments: 'Events',
+  Analysis: 'Analyze',
+  Openings: 'Openings',
+}
 const tabs = [
   ['Dashboard', LayoutDashboard],
   ['Assignments', ClipboardList],
   ['Leaderboard', Trophy],
+  ['Tournaments', GitFork],
   ['Analysis', ChartNoAxesCombined],
   ['Openings', BookOpen],
 ] as const
@@ -93,7 +106,10 @@ async function request<T>(body?: RequestData, path = '') {
   if (!res.headers.get('content-type')?.includes('application/json'))
     throw Error('The club server is unavailable. Please try again.')
   const payload = (await res.json()) as T & { error?: string }
-  if (!res.ok) throw Error(payload.error || 'The request could not be completed.')
+  if (!res.ok)
+    throw Object.assign(Error(payload.error || 'The request could not be completed.'), {
+      status: res.status,
+    })
   return payload
 }
 const blankHistory = { games: [] as Game[], more: false }
@@ -158,6 +174,50 @@ export default function ClubApp() {
     start()
     return () => window.removeEventListener('hashchange', changed)
   }, [start])
+  // Check one database revision while the page is visible. Keep active boards and form state mounted.
+  useEffect(() => {
+    if (!data || busy || loading) return
+    let stopped = false,
+      checking = false
+    async function refreshClub() {
+      if (checking || document.hidden || stopped) return
+      checking = true
+      try {
+        const next = await request<Club | { unchanged: true }>(undefined, '?since=' + data!.revision)
+        if (stopped || 'unchanged' in next) return
+        set((prev) =>
+          prev !== data
+            ? prev
+            : {
+                ...next,
+                code:
+                  next.inviteExpires && next.inviteExpires === prev?.inviteExpires
+                    ? prev?.code
+                    : undefined,
+              },
+        )
+      } catch (e) {
+        if (!stopped && (e as { status?: number }).status === 403) {
+          set(null)
+          open(null)
+          stop((e as Error).message)
+        }
+      } finally {
+        checking = false
+      }
+    }
+    const interval = window.setInterval(refreshClub, 15000)
+    window.addEventListener('focus', refreshClub)
+    window.addEventListener('online', refreshClub)
+    document.addEventListener('visibilitychange', refreshClub)
+    return () => {
+      stopped = true
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refreshClub)
+      window.removeEventListener('online', refreshClub)
+      document.removeEventListener('visibilitychange', refreshClub)
+    }
+  }, [data, busy, loading])
   useEffect(() => {
     if (!modal) return
     dia.current?.showModal()
@@ -204,7 +264,7 @@ export default function ClubApp() {
     return () => {
       valid = false
     }
-  }, [route, data])
+  }, [route, player?.id, player?.handle, player?.synced])
   async function nextPage() {
     wait(true)
     hError('')
@@ -290,10 +350,63 @@ export default function ClubApp() {
   }
   const library = area === 'openings' && (
     <Suspense fallback={<div className="loadingLine" role="status" aria-label="Loading openings" />}>
-      <Openings slug={param} analyze={club?.guest ? undefined : analyze} />
+      <Openings slug={param} analyze={analyze} />
     </Suspense>
   )
-  if (club?.guest) return <GuestPortal club={club} api={api} accept={set} library={library} />
+  const events = club && area === 'tournaments' && (
+    <Suspense fallback={<div className="loadingLine" role="status" aria-label="Loading tournaments" />}>
+      <Tournaments club={club} request={request} page={param} />
+    </Suspense>
+  )
+  if (club?.needsGrade)
+    return (
+      <main className="wrap gradeSetup">
+        <form
+          className="panel"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save(
+              { action: 'grade', grade: Number(new FormData(e.currentTarget).get('grade')) },
+              'Grade saved.',
+            )
+          }}
+        >
+          <img src="/spps.png" width="58" height="58" alt="SPPS Chess Club" />
+          <h1>What grade are you in?</h1>
+          <p>
+            Club members will see your grade next to your name, like John (G10). Guests won’t see it. You
+            can change it in My profile.
+          </p>
+          <GradeField />
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="formActions">
+            <button type="button" className="link" onClick={() => signOut(getAuth())}>
+              Sign out
+            </button>
+            <button className="primary" disabled={busy}>
+              <GraduationCap />
+              {busy ? 'Saving…' : 'Continue'}
+            </button>
+          </div>
+        </form>
+      </main>
+    )
+  if (club?.guest)
+    return (
+      <GuestPortal
+        club={club}
+        area={area}
+        api={api}
+        accept={set}
+        library={
+          library || events || (area === 'analysis' && <Analysis key={version} game={position} />)
+        }
+      />
+    )
   if (!club || !self)
     return (
       <main className="waiting">
@@ -356,14 +469,20 @@ export default function ClubApp() {
             <img src="/spps.png" width="49" height="49" alt="" />
             SPPS Chess Club
           </a>
-          <nav aria-label="Main">
+          <nav aria-label="Main" className="memberNav">
             {tabs.map(([tab, Icon]) => {
               const key = tab.toLowerCase(),
                 selected = key === area || (area === 'assignment' && key === 'assignments')
               return (
-                <a key={key} href={'#' + key} aria-current={selected ? 'page' : undefined}>
+                <a
+                  key={key}
+                  aria-label={tab}
+                  href={'#' + key}
+                  aria-current={selected ? 'page' : undefined}
+                >
                   <Icon />
-                  {tab}
+                  <span className="navLong">{tab}</span>
+                  <span className="navShort">{shortTabs[tab]}</span>
                 </a>
               )
             })}
@@ -402,8 +521,8 @@ export default function ClubApp() {
             </button>
           </div>
         )}
-        {library ? (
-          library
+        {library || events ? (
+          library || events
         ) : area === 'feedback' ? (
           <FeedbackPage request={request} player={self} />
         ) : area === 'inbox' && asAdmin ? (
@@ -418,7 +537,7 @@ export default function ClubApp() {
               <div>
                 <h1>
                   {self.nickname || self.handle
-                    ? 'Welcome back, ' + display(self) + '!'
+                    ? 'Welcome back, ' + playerName(self) + '!'
                     : 'Welcome to SPPS Chess Club!'}
                 </h1>
                 <div className="today">
@@ -522,7 +641,9 @@ export default function ClubApp() {
               <div className="row">
                 <Avatar player={player} size={68} />
                 <div>
-                  <h1>{display(player)}</h1>
+                  <h1>
+                    <PlayerLabel player={player} />
+                  </h1>
                   <div className="profileMeta">
                     {player.handle && <span>@{player.handle}</span>}
                     {rank && (
@@ -677,7 +798,9 @@ export default function ClubApp() {
                 <div className="row accountName">
                   {avatar}
                   <div>
-                    <h2 id="dialog-heading">{display(self)}</h2>
+                    <h2 id="dialog-heading">
+                      <PlayerLabel player={self} />
+                    </h2>
                     <span>{asAdmin ? 'Administrator' : 'Club member'}</span>
                   </div>
                 </div>

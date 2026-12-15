@@ -1,4 +1,5 @@
 import { avatars, modes, type Mode, type Player, type Game, type Task } from '../lib/club.ts'
+import { tournamentApi } from './tournaments.ts'
 import { openings } from '../lib/openings.ts'
 import { testEmail, sendFeedback, feedbackInbox, retryEmail, type MailConfig } from './feedback.ts'
 import { ClubError, readPublic, summary, parseGames, monthOf } from '../lib/chesscom.ts'
@@ -13,6 +14,22 @@ export const reply = (value: unknown, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } })
 function ensure(test: unknown, message: string): asserts test {
   if (!test) throw new ClubError(message)
+}
+function saveGrade(db: D1Database, id: number, grade: unknown) {
+  ensure(
+    typeof grade === 'number' && Number.isInteger(grade) && grade >= 1 && grade <= 12,
+    'Choose a grade from 1 to 12.',
+  )
+  return db
+    .prepare(
+      'INSERT INTO grades(player,grade) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET grade=excluded.grade',
+    )
+    .bind(id, grade)
+}
+async function revision(db: D1Database) {
+  return (await db
+    .prepare('SELECT revision FROM club_version WHERE id=1')
+    .first<{ revision: number }>())!.revision
 }
 const matches = `JOIN players p ON g.owner=p.id AND p.handle=g.handle
 JOIN players o ON o.handle=g.opponent COLLATE NOCASE AND p.id<>o.id
@@ -40,11 +57,12 @@ async function history(db: D1Database, id: number, offset: number) {
   return { games: games.slice(0, 20), more: games.length > 20 }
 }
 async function snapshot(db: D1Database, self: number, isAdmin: boolean) {
+  const version = await revision(db)
   const [members, winRows, allTasks, progress] = await db.batch<Record<string, unknown>>([
     db.prepare(
       'SELECT ' +
         playerFields +
-        ",bio,avatar,favorite FROM players LEFT JOIN profiles ON profiles.player=players.id WHERE membership='active'",
+        ",bio,avatar,favorite,grade FROM players LEFT JOIN profiles ON profiles.player=players.id LEFT JOIN grades ON grades.player=players.id WHERE membership='active'",
     ),
     db.prepare(rankingSQL),
     db.prepare('SELECT * FROM assignments ORDER BY due DESC'),
@@ -77,6 +95,7 @@ async function snapshot(db: D1Database, self: number, isAdmin: boolean) {
     : null
   return {
     self,
+    revision: version,
     players: players.map((p) => (p.id === self ? { ...p, admin: isAdmin ? 1 : 0 } : p)),
     tasks,
     sample: false,
@@ -186,6 +205,7 @@ function newCode() {
     .join('-')
 }
 async function guestView(db: D1Database) {
+  const version = await revision(db)
   const [members, winRows] = await db.batch<Record<string, unknown>>([
     db.prepare(
       "SELECT id,handle,rapid,blitz,bullet,daily FROM players WHERE handle IS NOT NULL AND membership='active'",
@@ -201,7 +221,16 @@ async function guestView(db: D1Database) {
       winRows.results.filter((r) => r.winner === m.id).map((r) => [r.mode, r.wins]),
     ),
   }))
-  return { guest: true, self: 0, players, tasks: [], games: [], sample: false, more: false }
+  return {
+    guest: true,
+    revision: version,
+    self: 0,
+    players,
+    tasks: [],
+    games: [],
+    sample: false,
+    more: false,
+  }
 }
 export async function clubApi(
   request: Request,
@@ -225,6 +254,13 @@ export async function clubApi(
     const url = new URL(request.url)
     const b = post ? ((await request.json()) as any) : {}
     if (!b || typeof b !== 'object') return reply({ error: 'Invalid request.' }, 400)
+    if (
+      !post &&
+      url.searchParams.has('since') &&
+      url.searchParams.get('since') === String(await revision(db))
+    ) {
+      return reply({ unchanged: true })
+    }
     const lookup = () =>
       db
         .prepare('SELECT ' + playerFields + ' FROM players WHERE identity=?')
@@ -247,6 +283,40 @@ export async function clubApi(
       return reply({ error: 'Your access has been paused. Contact the club administrator.' }, 403)
     if (!isAdmin && !post && url.searchParams.has('inbox'))
       return reply({ error: 'Only the administrator can read feedback.' }, 403)
+    const guest = current?.membership !== 'active'
+    if (current && !guest) {
+      if (post && b.action === 'grade') {
+        await saveGrade(db, current.id, b.grade).run()
+        return reply(await snapshot(db, current.id, isAdmin))
+      }
+      const grade = await db.prepare('SELECT grade FROM grades WHERE player=?').bind(current.id).first()
+      if (!grade) {
+        if (
+          post ||
+          url.searchParams.has('inbox') ||
+          url.searchParams.has('player') ||
+          url.searchParams.has('tournaments')
+        )
+          return reply({ error: 'Choose your grade to continue.' }, 403)
+        return reply({
+          needsGrade: true,
+          revision: await revision(db),
+          self: current.id,
+          players: [],
+          tasks: [],
+          games: [],
+          more: false,
+          sample: false,
+        })
+      }
+    }
+    if ((!post && url.searchParams.has('tournaments')) || (post && b.action === 'tournament')) {
+      return await tournamentApi(
+        db,
+        { identity, id: current?.id || 0, guest, admin: isAdmin },
+        post ? b : undefined,
+      )
+    }
     if (!current || current.membership !== 'active') {
       if (!post) {
         if (url.searchParams.has('player')) {
@@ -270,6 +340,7 @@ export async function clubApi(
         .toUpperCase()
         .replace(/[\s-]+/g, '')
       ensure(/^[A-Z2-9]{20}$/.test(code), 'Enter the complete invitation code.')
+      ensure(Number.isInteger(b.grade) && b.grade >= 1 && b.grade <= 12, 'Choose your grade.')
       const now = Date.now()
       const attempt = await db
         .prepare(
@@ -294,6 +365,7 @@ export async function clubApi(
       ensure(success, 'This invitation code is invalid or expired. Ask the admin for the latest one.')
       current = await lookup()
       ensure(current?.membership === 'active', 'Please refresh your account.')
+      await saveGrade(db, current.id, b.grade).run()
       return reply(await snapshot(db, current.id, false))
     }
     const p = { ...current, admin: isAdmin ? 1 : 0 }
@@ -343,6 +415,7 @@ export async function clubApi(
           'Choose a favorite opening from the list.',
         )
         await db.batch([
+          saveGrade(db, p.id, b.grade),
           db.prepare('UPDATE players SET nickname=? WHERE id=?').bind(nickname.trim() || null, p.id),
           db
             .prepare(

@@ -211,7 +211,7 @@ function Main() {
                 {mode === 'login'
                   ? 'Welcome back to the club.'
                   : mode === 'register'
-                    ? 'Start as a guest to view standings and profiles. Enter an invite code after verification to join as a member.'
+                    ? 'Start as a guest to explore the club and analyze games. After verification, use an invite code to join as a member.'
                     : 'Enter your email to get a password reset link.'}
               </p>
               <form onSubmit={submit}>

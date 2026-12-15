@@ -64,6 +64,7 @@ async function request(body) {
   return value
 }
 try {
+  await request({ action: 'grade', grade: 11 })
   const test = await request({ action: 'test-email' })
   assert.equal(test.providerId, 'test-1')
   assert.equal(requests[0].body.subject, test.subject)

@@ -8,7 +8,8 @@ import handler, { verifyUser } from '../server/index.ts'
 import { generateKeyPair, SignJWT } from 'jose'
 import { Chess } from 'chess.js'
 import { examples } from '../lib/examples.ts'
-import { standings } from '../lib/club.ts'
+import { standings, display, rating } from '../lib/club.ts'
+import { bracket, drawSlots, maxPlayers } from '../lib/tournaments.ts'
 import { runInNewContext } from 'node:vm'
 const sqlite = new DatabaseSync(':memory:')
 sqlite.exec(schema)
@@ -70,7 +71,9 @@ identity = 'first-visitor'
 assert.equal((await call()).guest, true)
 await call(assignments, 403)
 identity = 'admin'
-const owner = await call()
+assert.equal((await call()).needsGrade, true)
+await call({ action: 'grade', grade: 13 }, 400)
+const owner = await call({ action: 'grade', grade: 11 })
 assert.equal(owner.players[0].admin, 1)
 const stale = (await call({ action: 'invite' })).code
 const valid = (await call({ action: 'invite' })).code
@@ -86,8 +89,9 @@ assert.equal(guest.tasks.length, 0)
 assert.equal(guest.management, undefined)
 for (const action of ['invite', 'sync', 'connect', 'older', 'create', 'membership', 'disconnect'])
   await call({ action, admin: 1 }, 403)
-await call({ action: 'join', code: stale }, 400)
-const member = await call({ action: 'join', code: valid.toLowerCase(), admin: true })
+await call({ action: 'join', code: stale, grade: 10 }, 400)
+await call({ action: 'join', code: valid }, 400)
+const member = await call({ action: 'join', code: valid.toLowerCase(), grade: 10, admin: true })
 assert.equal(member.management, undefined)
 await call({ action: 'invite' }, 403)
 assert.equal(member.players.find((p) => p.id === member.self).admin, 0)
@@ -100,6 +104,7 @@ await call({ action: 'connect', handle: 'two' })
 sqlite.exec(schema)
 const profile = {
   action: 'profile',
+  grade: 10,
   nickname: '  Endgame fan  ',
   bio: 'Rooks on the seventh',
   avatar: 'rook',
@@ -123,7 +128,7 @@ identity = 'visitor'
 for (const action of ['profile', 'retry-feedback', 'feedback', 'test-email']) await call({ action }, 403)
 await call(null, 403, '?inbox=1')
 const publicRow = (await call()).players.find((p) => p.id === member.self)
-for (const key of ['nickname', 'bio', 'avatar', 'favorite']) assert.ok(!(key in publicRow))
+for (const key of ['nickname', 'grade', 'bio', 'avatar', 'favorite']) assert.ok(!(key in publicRow))
 identity = 'admin'
 assert.equal((await call()).players.find((p) => p.id === member.self).bio, profile.bio)
 identity = 'member'
@@ -133,6 +138,117 @@ console.log(
   'PASS profile edits, field validation, clearing, guest privacy, membership and score protection',
 )
 
+// A new grade or tournament result invalidates the lightweight client check.
+const newProfile = { ...profile, nickname: 'John', grade: 10 }
+identity = 'member'
+const versionBefore = (await call()).revision
+assert.deepEqual(await call(null, 200, '?since=' + versionBefore), { unchanged: true })
+await call({ ...newProfile, grade: '10' }, 400)
+await call({ ...newProfile, grade: 0 }, 400)
+await call(newProfile)
+identity = 'admin'
+const fresh = await call(null, 200, '?since=' + versionBefore)
+assert.notEqual(fresh.revision, versionBefore)
+const john = fresh.players.find((p) => p.id === member.self)
+assert.equal(display(john), 'John (G10)')
+assert.equal(rating(john), 'Rapid 2000')
+assert.equal(rating({ blitz: 999, bullet: 1000 }), 'Blitz 999')
+assert.equal(rating({ daily: 1010 }), 'Daily 1010')
+assert.equal(rating({ rapid: 999 }, 'blitz'), 'Unrated')
+for (let n = 2; n <= maxPlayers; n++) {
+  const entrants = Array.from({ length: n }, (_, i) => ({ id: i + 1 }))
+  const slots = drawSlots(entrants)
+  assert.equal(new Set(slots.filter(Boolean)).size, n)
+  const draw = { entrants, slots, winners: {} }
+  const rounds = bracket(draw)
+  assert.equal(rounds[0].filter((m) => m.bye).length, slots.length - n)
+  assert.equal(rounds.flat().filter((m) => m.bye).length, slots.length - n)
+  for (let r = 0; r < rounds.length; r++)
+    for (const m of bracket(draw)[r]) {
+      if (!m.bye) {
+        assert.ok(m.a && m.b)
+        draw.winners[m.key] = m.a
+      }
+    }
+  assert.equal(Object.keys(draw.winners).length, n - 1)
+  assert.ok(bracket(draw).at(-1)[0].winner)
+}
+const createEvent = {
+  action: 'tournament',
+  op: 'create',
+  title: 'Winter cup',
+  mode: 'rapid',
+  selected: [owner.self, member.self],
+}
+await call({ ...createEvent, selected: [owner.self, owner.self] }, 400)
+await call({ ...createEvent, selected: [owner.self, 123456] }, 400)
+const direct = (await call(createEvent)).tournament
+assert.equal(direct.status, 'live')
+assert.equal(direct.slots.length, 2)
+const closed = (await call({ ...createEvent, signup: true, selected: [] })).tournament
+const open = (await call({ ...createEvent, signup: true, guests: true })).tournament
+const tour = (op, t, extra = {}) => ({
+  action: 'tournament',
+  op,
+  id: t.id,
+  version: t.version,
+  ...extra,
+})
+identity = 'visitor'
+const readEvents = () => call(null, 200, '?tournaments=1')
+assert.ok(!JSON.stringify(await readEvents()).includes('John'))
+await call(createEvent, 403)
+await call(tour('enter', closed, { guests: true, alias: 'Guest' }), 403)
+await call(tour('enter', open), 400)
+const accepted = await call(tour('enter', open, { alias: 'Sage', player: owner.self }))
+assert.ok(accepted.viewer && accepted.viewer !== owner.self)
+assert.equal(accepted.tournament.entrants.at(-1).id, accepted.viewer)
+assert.equal((await call()).guest, true)
+await call(tour('enter', open, { alias: 'Spare' }), 400)
+await call(tour('result', open), 403)
+await call(tour('leave', open, { player: owner.self }))
+await call(tour('enter', open, { alias: 'Sage' }))
+identity = 'visitor-two'
+await call(tour('enter', open, { alias: 'sage' }), 400)
+const latest = (await call(tour('enter', open, { alias: 'Olive' }))).tournament
+identity = 'member'
+await call(createEvent, 403)
+await call(tour('start', latest), 403)
+await call(tour('result', direct, { match: '0-0', winner: member.self }), 403)
+await call(tour('enter', closed))
+identity = 'admin'
+await call(tour('start', open), 409)
+let event = (await call(tour('start', latest))).tournament
+const matchResult = async (match, winner) => {
+  event = (await call(tour('result', event, { match, winner }))).tournament
+}
+const [first, second] = bracket(event)[0]
+await call(tour('result', event, { match: first.key, winner: second.a }), 400)
+await call(tour('result', event, { match: '1-0', winner: first.a }), 400)
+await matchResult(first.key, first.a)
+await matchResult(second.key, second.b)
+await matchResult('1-0', first.a)
+assert.equal(event.status, 'finished')
+assert.equal((await readEvents()).tournaments.find((t) => t.id === event.id).status, 'finished')
+await matchResult(first.key, first.b)
+assert.equal(event.status, 'live')
+assert.equal(event.finished, null)
+assert.equal(bracket(event)[1][0].winner, null)
+assert.equal(bracket(event)[0][1].winner, second.b)
+await matchResult('1-0', second.b)
+await matchResult('1-0', first.b)
+assert.equal(bracket(event)[1][0].winner, first.b)
+await matchResult('1-0', null)
+assert.equal((await call(tour('cancel', event))).tournament.status, 'cancelled')
+assert.deepEqual(
+  (await call()).players.map((p) => p.wins),
+  fresh.players.map((p) => p.wins),
+)
+console.log(
+  'PASS grades and updates, rating order, random draws for 2–64, guest and member access, signup, winner corrections, history and standings isolation',
+)
+
+identity = 'member'
 const note = {
   action: 'feedback',
   category: 'Suggestion',
@@ -288,12 +404,12 @@ identity = 'admin'
 await call({ action: 'membership', decision: 'restore', id: member.self })
 await call({ action: 'revoke-invite' })
 identity = 'visitor'
-await call({ action: 'join', code: valid }, 400)
+await call({ action: 'join', code: valid, grade: 10 }, 400)
 identity = 'admin'
 const expired = (await call({ action: 'invite' })).code
 identity = 'visitor'
 now += 31 * 86400000
-await call({ action: 'join', code: expired }, 400)
+await call({ action: 'join', code: expired, grade: 10 }, 400)
 now -= 31 * 86400000
 identity = 'admin'
 await call({ ...assignments, action: 'edit', target: 10, id: 1 })
