@@ -77,7 +77,9 @@ In **Firebase Authentication → Settings → Authorized domains**, add the host
 
 Open the avatar menu, then **My profile → Edit profile**. The optional display name, about text, chess avatar and favorite opening are visible to active members. Clearing the display name restores the Chess.com username or member label. Edits leave results and permissions unchanged.
 
-Choose **Openings** to browse 24 guides. Search for an opening, variation, ECO code or sequence such as **1. e4 c5**. Select a move to replay it, use the arrow keys with the board focused, or flip the board. For a variation, the notes describe the parent opening. Members can select **Analyze position** to continue from the displayed move with Stockfish.
+Choose **Openings** to browse 24 guides. Each guide stops at the defining position of the opening. Choose **Browse** under its board for named continuations. Search for an opening, variation, ECO code or sequence such as **1. e4 c5**. Select a move to replay it, use the arrow keys with the board focused, or flip the board. For a variation, the notes describe the parent opening. Members can select **Analyze position** to continue from the displayed move with Stockfish.
+
+The speaker button beside **Flip** controls move sounds on both the opening replay and the analysis board. Sounds start enabled and the browser remembers your choice. The site synthesizes the sounds locally using Web Audio.
 
 ### Admin sign-in email
 

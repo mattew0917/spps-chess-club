@@ -16,6 +16,7 @@ import {
   Check,
 } from 'lucide-react'
 import type { Game } from '../lib/club'
+import { playMove, playReplay, SoundToggle } from './board-sounds'
 const pieces: Record<string, string> = {
   p: 'pawn',
   n: 'knight',
@@ -247,9 +248,11 @@ export default function Analysis({
     }
     play(drag.from, squares[rank * 8 + file])
   }
-  function go(value: number) {
+  function go(value: number, target = current) {
     finishDrag()
-    setN(Math.max(0, Math.min(value, current.moves.length)))
+    const next = Math.max(0, Math.min(value, target.moves.length))
+    if (target === current) playReplay(current.moves, n, next)
+    setN(next)
     choose(null)
     promote(null)
   }
@@ -284,6 +287,7 @@ export default function Analysis({
       if (next.san !== current.moves[n])
         change({ ...current, moves: [...current.moves.slice(0, n), next.san] })
       setN(n + 1)
+      playMove(next.san)
     } catch {}
     choose(null)
     promote(null)
@@ -404,6 +408,7 @@ export default function Analysis({
               <FlipVertical2 />
               Flip board
             </button>
+            <SoundToggle />
           </div>
         </div>
         <div className="analysis-side">
@@ -476,7 +481,7 @@ export default function Analysis({
                   className="link"
                   onClick={() => {
                     change(null)
-                    go(Math.min(n, line.moves.length))
+                    go(n, line)
                   }}
                 >
                   <RotateCcw />

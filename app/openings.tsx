@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { openings, normalizeQuery, notation, type Opening } from '../lib/openings'
 import variations from '../lib/variations.json'
+import { playReplay, SoundToggle } from './board-sounds'
 
 const pieces = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
 type Study = { pgn: string; color: 'white' | 'black'; study: true }
@@ -52,7 +53,12 @@ const resultsAtOnce = 40
 
 function StudyBoard({ entry, analyze }: { entry: Entry; analyze?: Start }) {
   const moves = useMemo(() => entry.line.split(' '), [entry.line])
-  const [ply, seek] = useState(moves.length)
+  const [ply, setPly] = useState(moves.length)
+  function seek(value: number) {
+    const next = Math.max(0, Math.min(value, moves.length))
+    playReplay(moves, ply, next)
+    setPly(next)
+  }
   const [flip, rotate] = useState(false)
   const board = useMemo(() => {
     const chess = new Chess()
@@ -70,7 +76,7 @@ function StudyBoard({ entry, analyze }: { entry: Entry; analyze?: Start }) {
       onKeyDown={(e) => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault()
-          seek(Math.min(moves.length, Math.max(0, ply + (e.key === 'ArrowLeft' ? -1 : 1))))
+          seek(ply + (e.key === 'ArrowLeft' ? -1 : 1))
         }
       }}
     >
@@ -83,6 +89,7 @@ function StudyBoard({ entry, analyze }: { entry: Entry; analyze?: Start }) {
           <FlipVertical2 />
           Flip
         </button>
+        <SoundToggle />
       </div>
       <div
         className="cg-wrap chessboard"
@@ -137,7 +144,7 @@ function StudyBoard({ entry, analyze }: { entry: Entry; analyze?: Start }) {
           <ChevronsRight />
         </button>
       </div>
-      <div className="studyMoves" aria-label="Example moves">
+      <div className="studyMoves" aria-label="Opening moves">
         {moves.map((move, i) => (
           <button key={i} aria-current={ply === i + 1 ? 'step' : undefined} onClick={() => seek(i + 1)}>
             {i % 2 === 0 ? <small>{1 + i / 2}.</small> : null}
