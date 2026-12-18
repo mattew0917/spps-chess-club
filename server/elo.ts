@@ -1,7 +1,7 @@
 import { initialElo, eloK, type ClubRatings, type Filter, type Mode } from '../lib/club.ts'
-import { bracket, results, type Draw } from '../lib/tournaments.ts'
+import { bracket, complete, results, type Draw } from '../lib/tournaments.ts'
 
-// The saved bracket is the source of truth. Replaying it also removes the
+// The saved tournament is the source of truth. Replaying it also removes the
 // effects of a reopened, cancelled or deleted event from later calculations.
 export const ratingSQL =
   "SELECT mode,json_remove(data,'$.notation') AS data FROM tournaments WHERE status='finished' ORDER BY finished,id"
@@ -16,13 +16,13 @@ export function tournamentRatings(rows: Record<string, unknown>[]) {
   for (const row of rows) {
     const draw: Draw = JSON.parse(row.data as string)
     const rounds = bracket(draw)
-    if (!rounds.at(-1)?.[0].winner) continue
+    if (!complete(draw, rounds)) continue
     // Use the entrant's role at registration, independent of later account changes.
     const guests = new Set(draw.entrants.filter((e) => e.alias).map((e) => e.id))
     for (const round of rounds) {
       for (const match of round) {
         const { a, b, winner, bye } = match
-        if (!a || !b || !winner || bye || guests.has(a) || guests.has(b)) continue
+        if (!a || !b || winner === null || bye || guests.has(a) || guests.has(b)) continue
         for (const outcome of results(draw, match)) {
           for (const filter of ['all', row.mode as Mode] as const) {
             const first = record(a, filter),
@@ -32,8 +32,8 @@ export function tournamentRatings(rows: Record<string, unknown>[]) {
             const change = Math.round(eloK * (actual - expected))
             first.elo += change
             second.elo -= change
-            first.change = change
-            second.change = -change
+            first.change = change || 0
+            second.change = -change || 0
             first.games++
             second.games++
           }

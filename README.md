@@ -11,10 +11,10 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 | Compare Maia predictions and play unrated practice games | Yes | Yes | Yes |
 | View About Us | Yes | Yes | Yes |
 | Edit About Us | — | — | Yes |
-| View tournament brackets, history and archived PGNs | Yes | Yes | Yes |
+| View tournament pairings, standings, history and archived PGNs | Yes | Yes | Yes |
 | Upload, replace or remove a game PGN | — | — | Yes |
 | Enter a tournament during open signups | If enabled | Yes | Yes |
-| Create tournaments, manage signups, draw brackets and change results | — | — | Yes |
+| Create tournaments, manage signups, pair rounds and change results | — | — | Yes |
 | Delete a completed or cancelled tournament from History | — | — | Yes |
 | Edit your own profile and read members’ bios | — | Yes | Yes |
 | Submit feedback | — | Yes | Yes |
@@ -98,30 +98,36 @@ Leave **ADMIN_UID** set to the owner's Firebase UID. Additional roles and About 
 
 ### Tournaments
 
-Open **Tournaments** (on mobile, **Tournaments → Current tournaments**). As admin, choose **New tournament**, name the event and choose a game format.
+Go to **Tournaments → New tournament**. Enter a name, select a tournament format and choose the time control used for club Elo. You can preselect 2–64 members and start immediately or open signups. Enable **Allow guests to sign up** for an event to let guests enter under an alias. Admins can remove entrants before the start.
 
-- For an immediate draw, choose **Select members and draw now**, pick 2–64 members and choose **Draw bracket**.
-- For registration, choose **Open signups**. You can preselect members and optionally enable **Allow guests to sign up** for this event. Guests use a tournament alias. Registration gives them no other member permissions. The admin can remove entrants and draw the bracket when everyone is ready.
-- Choose **Games per pairing** for each round. Each stage supports 1–15 games and defaults to one. With open signups only the rounds needed for the final roster apply. Existing brackets keep one game per pairing.
-- Single elimination uses random pairings and automatic first-round byes. Select a pairing, choose the winner or a draw, then **Save result**. A win earns one point and a draw earns half. A series ends once the opponent cannot catch up. If the scores are tied after the scheduled games, play tiebreak games until a winner emerges.
-- To correct a result, open the pairing from **Current** or **History** and select the game. Clearing a result removes subsequent games in that pairing. Changing who advances clears dependent results and attached PGNs. Reopening the final returns the tournament to **Current**.
+| Tournament format | Pairings | How to win |
+| --- | --- | --- |
+| Single elimination | Random bracket with automatic first-round byes. Winners advance. | Win the final. A tied match continues with tiebreak games. |
+| Round Robin | Each player meets everyone else once. The full schedule appears at the start. With an odd field, everyone sits out once for zero points. | Highest score, then Sonneborn–Berger (SB). |
+| Swiss | The first round is random. After saving all results, an admin chooses **Pair round 2** and repeats for each new round. | Highest score, then Buchholz (BH). |
+
+**Swiss rounds** defaults to the smallest number of rounds for which two raised to that power covers the roster. For example, 8 players get 3 rounds and 9–16 players get 4 rounds. You can choose a different count. At the start, rounds are capped at the number of distinct opponents, plus one bye round for odd-sized fields. The club pairing algorithm favors similar scores and balances starting colors when possible. Nobody plays an opponent twice. An odd field gives a full-point bye to one eligible player each round, favoring lower scores. No one gets a second bye. For unusually long events, the server keeps a backup schedule so it can finish without rematches.
+
+- **Games per pairing** defaults to 1 and supports 1–15 games. For Round Robin or Swiss, set the default and choose **Customize by round** for exceptions. Each pairing stops when a player can no longer catch up. A tied series in either of these formats ends in a draw. Each completed pairing counts once for the standings, with 1 point for a win, ½ for a draw and 0 for a loss.
+- On phones, switch between **Pairings** and **Standings**. W–D–L counts wins, draws and losses. SB adds the scores of opponents beaten and half the scores of opponents drawn. BH adds the scores of opponents played. Rest days and byes have no opponent. Players still tied share a place.
+- Select a pairing and a game to save a result or correct one. Clearing a result also clears subsequent games in that pairing. In single elimination, changing who advances clears dependent results and attached PGNs. In Swiss and Round Robin, published pairings stay fixed when you correct a result. Removing a required result moves the event from **History** back to **Current**.
 - The owner and admins can remove a completed or cancelled event from **Tournaments → History**. Choose the trash icon beside the event or **Delete** on its page. Check the name and confirm **Delete permanently**. This removes the tournament, registrations, bracket and results for everyone. It preserves imported Chess.com games and recalculates club Elo without that tournament.
 
 ### Tournament game records
 
 Admins can select **Upload PGN** when entering the result or later in **History**. Pick one standard game file up to 64 KB or paste its moves. Confirm who played White and the result before saving. Uploading or removing notation by itself leaves the scores intact. To correct a conflicting game outcome, replace or remove its PGN too.
 
-Only legal main-line moves and the starting position are saved from the file. The system generates fresh headers from the selected players and result. It discards original headers, variations and comments. A tournament can hold up to 1.65 million characters of combined bracket and notation data. The Worker retrieves individual game records on demand. Singles and best-of series share the same bracket format.
+Only legal main-line moves and the starting position are saved from the file. The system generates fresh headers from the selected players and result. It discards original headers, variations and comments. A tournament can hold up to 1.65 million characters of combined pairing and notation data. The Worker retrieves individual game records on demand. All three tournament formats support game records.
 
 From **Tournaments → History**, select a pairing and a game. Signed-in guests and members can copy or download the PGN and choose **Analyze game**. During play, only admins can open uploaded records. Deleting a tournament removes every attached PGN.
 
 ### Tournament Elo
 
-The leaderboard uses the results saved by admins in completed club brackets. Each player starts at 1000 and earns a rank after a match against another member in a completed tournament. Admins count as members. A guest entry remains unrated even if that person later joins the club. Byes, unfinished and cancelled tournaments, friendlies and all Chess.com imports are excluded.
+The leaderboard uses the results saved by admins in completed club tournaments. Each player starts at 1000 and earns a rank after a match against another member in a completed tournament. Admins count as members. A guest entry remains unrated even if that person later joins the club. Byes, unfinished and cancelled tournaments, friendlies and all Chess.com imports are excluded.
 
-- After the final, the server replays completed tournaments in finish order, breaking timestamp ties by event ID. Within each bracket it rates every game in round and game order, including draws and tiebreaks. Standard Elo uses K = 32, with scores of 1, ½ or 0 for a win, draw or loss. Against an equal opponent a win earns 16 points. A draw between unequal players rewards the lower-rated player. Each transfer is rounded to whole points.
+- When the tournament finishes, the server replays completed tournaments in finish order, breaking timestamp ties by event ID. Within each tournament it rates every game in round and game order, including draws and tiebreaks. Standard Elo uses K = 32, with scores of 1, ½ or 0 for a win, draw or loss. Against an equal opponent a win earns 16 points. A draw between unequal players rewards the lower-rated player. Each transfer is rounded to whole points.
 - **All formats** ranks players across every tournament format. A format filter shows a separate Elo calculated from that format alone. Players with equal Elo share a rank. **Last change** shows the latest individual rated game.
-- Corrections and deletions recalculate the affected ratings from the saved brackets. Reopening a finished tournament temporarily excludes every match in it. Its results count again when the final is recorded.
+- Corrections and deletions recalculate the affected ratings from the saved results. Reopening a finished tournament temporarily excludes every match in it. Its results count again when all results are recorded.
 - Ratings follow the club account. Connecting, changing or disconnecting a Chess.com handle does not change club Elo.
 
 ### Profiles and openings

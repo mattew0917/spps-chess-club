@@ -216,11 +216,11 @@ export function Ranking({
       <div className="rankNote">
         <Info />
         {all ? (
-          'Elo updates after the final. Only matches between members count.'
+          'Elo updates when a tournament ends. Only matches between members count.'
         ) : (
           <span>
-            Club Elo starts at {initialElo} and updates after the final. Only matches between two members
-            in completed tournaments count. Friendly games, byes and guest matches are unrated.{' '}
+            Club Elo starts at {initialElo} and updates when a tournament ends. Only matches between two
+            members in completed tournaments count. Friendly games, byes and guest matches are unrated.{' '}
             {filter !== 'all' && 'This view uses only ' + label(filter) + ' tournaments.'}
           </span>
         )}

@@ -1,12 +1,23 @@
 import type { Mode } from './club.ts'
 
 export const maxPlayers = 64
+export const formats = {
+  knockout: 'Single elimination',
+  'round-robin': 'Round Robin',
+  swiss: 'Swiss',
+} as const
+export type Format = keyof typeof formats
 export type Entrant = { id: number; alias?: string }
 export type Draw = {
   entrants: Entrant[]
   slots: (number | null)[]
   winners: Record<string, number>
-  // Indexed by distance from the final so signup counts can change.
+  // Older events have no format and are always single elimination.
+  format?: Format
+  // Round pairs are flattened [White, Black, ...]. Zero is a rest or bye.
+  pairings?: number[][]
+  roundLimit?: number
+  // Indexed from round one for points events and from the final for knockout.
   lengths?: number[]
   scores?: Record<string, number[]>
   // White player IDs for games with a PGN. Notation itself loads on demand.
@@ -22,6 +33,8 @@ export type Tournament = Draw & {
   created: number
   finished: number | null
 }
+export const archived = (event: Tournament) =>
+  event.status === 'finished' || event.status === 'cancelled'
 export type Events = { viewer: number; tournaments: Tournament[] }
 export type Match = {
   key: string
@@ -31,10 +44,8 @@ export type Match = {
   winner: number | null
 }
 
-// Distribute byes between first-round matches so nobody advances twice by default.
-export function drawSlots(entrants: Entrant[]) {
+export function shuffled(entrants: Entrant[]) {
   const ids = entrants.map((p) => p.id)
-  const size = 2 ** Math.ceil(Math.log2(ids.length))
   const random = new Uint32Array(1)
   for (let i = ids.length - 1; i > 0; i--) {
     const bound = i + 1
@@ -44,6 +55,13 @@ export function drawSlots(entrants: Entrant[]) {
     const j = random[0] % bound
     ;[ids[i], ids[j]] = [ids[j], ids[i]]
   }
+  return ids
+}
+
+// Distribute byes between first-round matches so nobody advances twice by default.
+export function drawSlots(entrants: Entrant[]) {
+  const ids = shuffled(entrants)
+  const size = 2 ** Math.ceil(Math.log2(ids.length))
   const slots: (number | null)[] = []
   const byes = size - ids.length
   for (let i = 0; i < size / 2; i++) {
@@ -53,7 +71,46 @@ export function drawSlots(entrants: Entrant[]) {
   return slots
 }
 
-export function bracket(draw: Draw) {
+export function pointsEvent(draw: Draw) {
+  return draw.format === 'swiss' || draw.format === 'round-robin'
+}
+export function fullScheduleSize(n: number) {
+  return n < 2 ? 0 : n - 1 + (n % 2)
+}
+export function eventRounds(format: Format, n: number, requested?: number) {
+  const full = fullScheduleSize(n)
+  if (format === 'swiss') return Math.min(full, requested ?? Math.ceil(Math.log2(Math.max(2, n))))
+  return format === 'round-robin' ? full : Math.ceil(Math.log2(Math.max(2, n)))
+}
+
+// Rotate all but one seat. Each non-pivot player visits each side of the board equally.
+export function roundRobin(seed: number[]) {
+  const seats = seed.length % 2 ? [...seed, 0] : seed
+  const pivot = seats.length - 1
+  const rounds: number[][] = []
+  for (let i = 0; i < pivot; i++) {
+    const row = i % 2 ? [seats[pivot], seats[i]] : [seats[i], seats[pivot]]
+    for (let j = 1; j < seats.length / 2; j++)
+      row.push(seats[(i + j) % pivot], seats[(i - j + pivot) % pivot])
+    // Keep rest days at the bottom and the real player in the first seat.
+    if (!seats[pivot]) row.push(...row.splice(0, 2).sort((a, b) => b - a))
+    rounds.push(row)
+  }
+  return rounds
+}
+
+export function bracket(draw: Draw): Match[][] {
+  if (pointsEvent(draw))
+    return (draw.pairings ?? []).map((row, i) => {
+      const matches: Match[] = []
+      for (let j = 0; j < row.length; j += 2) {
+        const a = row[j] || null,
+          b = row[j + 1] || null
+        const key = i + '-' + j / 2
+        matches.push({ a, b, key, bye: !a || !b, winner: draw.winners[key] ?? null })
+      }
+      return matches
+    })
   const rounds: Match[][] = []
   let slots = draw.slots
   while (slots.length > 1) {
@@ -96,7 +153,8 @@ export function roundName(count: number) {
 export const roundCount = Math.log2(maxPlayers)
 export const maxSeries = 15
 export function gameLimit(draw: Draw, key: string) {
-  const index = Math.log2(draw.slots.length) - 1 - Number(key.split('-')[0])
+  const round = Number(key.split('-')[0])
+  const index = pointsEvent(draw) ? round : Math.log2(draw.slots.length) - 1 - round
   return draw.lengths?.[index] ?? 1
 }
 export function seriesLabel(limit: number) {
@@ -118,7 +176,8 @@ export function series(draw: Draw, match: Match, games: number[]) {
       return { winner: difference > 0 ? match.a : match.b, games: games.slice(0, i + 1) }
     }
   }
-  return { winner: null, games }
+  // Zero denotes a completed draw. Null always means a result is still needed.
+  return { winner: pointsEvent(draw) && games.length >= limit ? 0 : null, games }
 }
 
 export function revised(draw: Draw, match: Match, index: number, value: number | null) {
@@ -126,10 +185,82 @@ export function revised(draw: Draw, match: Match, index: number, value: number |
   const next = value === null ? old.slice(0, index) : old.slice()
   if (value !== null) next[index] = value
   const outcome = series(draw, match, next)
-  const clear = outcome.winner !== match.winner ? downstream(bracket(draw), match.key, draw) : []
+  const clear =
+    !pointsEvent(draw) && outcome.winner !== match.winner
+      ? downstream(bracket(draw), match.key, draw)
+      : []
   const removed = old
     .slice(outcome.games.length)
     .map((_, i) => match.key + '.' + (outcome.games.length + i))
   for (const later of clear) results(draw, later).forEach((_, i) => removed.push(later.key + '.' + i))
   return { ...outcome, clear, removed }
+}
+
+export function played(rounds: Match[][]) {
+  return rounds.length > 0 && rounds.every((round) => round.every((m) => m.bye || m.winner !== null))
+}
+export function complete(draw: Draw, rounds = bracket(draw)) {
+  return pointsEvent(draw)
+    ? rounds.length === draw.roundLimit && played(rounds)
+    : !!rounds.at(-1)?.[0].winner
+}
+
+export function table(draw: Draw, rounds = bracket(draw)) {
+  const rows = new Map(
+    draw.entrants.map(({ id }) => [
+      id,
+      { id, rank: 0, points: 0, wins: 0, draws: 0, losses: 0, byes: 0, tiebreak: 0 },
+    ]),
+  )
+  for (const round of rounds)
+    for (const m of round) {
+      if (m.bye) {
+        if (draw.format === 'swiss') {
+          const free = rows.get((m.a || m.b)!)!
+          free.byes++
+          free.points++
+        }
+        continue
+      }
+      if (m.winner === null) continue
+      for (const id of [m.a!, m.b!]) {
+        const row = rows.get(id)!
+        if (m.winner === id) {
+          row.wins++
+          row.points++
+        } else if (m.winner === 0) {
+          row.draws++
+          row.points += 0.5
+        } else row.losses++
+      }
+    }
+  // Buchholz for Swiss, Sonneborn–Berger for Round Robin. Byes have no opponent.
+  for (const round of rounds)
+    for (const { a, b, winner } of round) {
+      if (!a || !b || winner === null) continue
+      const one = rows.get(a)!,
+        two = rows.get(b)!
+      const factor = (id: number) =>
+        draw.format === 'swiss' || winner === id ? 1 : winner === 0 ? 0.5 : 0
+      one.tiebreak += two.points * factor(a)
+      two.tiebreak += one.points * factor(b)
+    }
+  const ranked = Array.from(rows.values()).sort((a, b) => b.points - a.points || b.tiebreak - a.tiebreak)
+  ranked.forEach((row, i) => {
+    const prev = ranked[i - 1]
+    row.rank = prev && prev.points === row.points && prev.tiebreak === row.tiebreak ? prev.rank : i + 1
+  })
+  return ranked
+}
+
+export function champions(t: Tournament, rounds = bracket(t)) {
+  if (t.status !== 'finished') return []
+  const winner = rounds.at(-1)?.[0].winner
+  return pointsEvent(t)
+    ? table(t, rounds)
+        .filter((p) => p.rank === 1)
+        .map((p) => p.id)
+    : winner
+      ? [winner]
+      : []
 }

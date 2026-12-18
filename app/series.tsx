@@ -3,6 +3,7 @@ import { Check, ChevronDown, Clipboard, Download, FileUp, Microscope, Trash2 } f
 import { display, type Club } from '../lib/club'
 import {
   gameLimit,
+  pointsEvent,
   maxSeries,
   points,
   results,
@@ -17,6 +18,74 @@ import { gameNotation, notationLimit, parseRecord, resultCode } from '../lib/not
 
 export type Review = (pgn: string, eventId: number) => void
 type FetchClub = <T>(body?: Record<string, unknown>, path?: string) => Promise<T>
+export function MatchSettings({
+  lengths,
+  set,
+  count,
+  base,
+  change,
+}: {
+  lengths: number[]
+  set: (v: number[]) => void
+  count: number
+  base: number
+  change: (v: number) => void
+}) {
+  const choices = Array.from({ length: maxSeries }, (_, i) => (
+    <option key={i} value={i + 1}>
+      {seriesLabel(i + 1)}
+    </option>
+  ))
+  const edits = lengths.slice(0, count).filter((n) => n !== base).length
+  return (
+    <fieldset className="roundSettings scheduleSettings">
+      <legend>Games per pairing</legend>
+      <label className="settingLine">
+        All rounds
+        <span className="with-select">
+          <select
+            value={base}
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              change(n)
+              set(lengths.map(() => n))
+            }}
+          >
+            {choices}
+          </select>
+          <ChevronDown />
+        </span>
+      </label>
+      {count > 1 && (
+        <details>
+          <summary>Customize by round{edits ? ' (' + edits + ' changed)' : ''}</summary>
+          <div className="perRound">
+            {lengths.slice(0, count).map((value, i) => (
+              <label className="settingLine" key={i}>
+                Round {i + 1}
+                <span className="with-select">
+                  <select
+                    value={value}
+                    onChange={(e) => set(lengths.map((n, j) => (j === i ? Number(e.target.value) : n)))}
+                  >
+                    {choices}
+                  </select>
+                  <ChevronDown />
+                </span>
+              </label>
+            ))}
+          </div>
+        </details>
+      )}
+      <p className="hint">
+        A pairing is worth 1 point for a win or ½ for a draw.{' '}
+        {lengths.slice(0, count).some((n) => n > 1) &&
+          'Stop when one player can’t catch up. A tied series ends in a draw.'}
+      </p>
+    </fieldset>
+  )
+}
+
 export function RoundSettings({
   signup,
   count,
@@ -80,8 +149,8 @@ export function Series(props: Props) {
   const games = results(t, m)
   const limit = gameLimit(t, m.key)
   const first = games.findIndex((_, i) => !!t.records?.[m.key + '.' + i])
-  const [index, select] = useState(edit && !m.winner ? games.length : Math.max(0, first))
-  const len = games.length + (edit && !m.winner ? 1 : 0)
+  const [index, select] = useState(edit && m.winner === null ? games.length : Math.max(0, first))
+  const len = games.length + (edit && m.winner === null ? 1 : 0)
   return (
     <>
       <div className="seriesScore">
@@ -214,9 +283,7 @@ function GameRecord({
         <>
           <p className="seriesHint">
             Choose a winner or a draw.{' '}
-            {guest
-              ? 'Games against guests are unrated.'
-              : 'Club Elo updates after the tournament final.'}
+            {guest ? 'Games against guests are unrated.' : 'Club Elo updates when the tournament ends.'}
           </p>
           {pair.map((id) => (
             <button
@@ -388,15 +455,25 @@ function GameRecord({
       )}
       {edit && (
         <>
-          {t.status === 'finished' && changed && (!next.winner || next.clear.length > 0) && (
+          {pointsEvent(t) &&
+            changed &&
+            prev !== null &&
+            t.format === 'swiss' &&
+            Number(m.key.split('-')[0]) + 1 < (t.pairings?.length ?? 0) && (
+              <p className="resultWarning">
+                This changes the standings. Published pairings and games in later rounds stay in place.
+              </p>
+            )}
+          {t.status === 'finished' && changed && (next.winner === null || next.clear.length > 0) && (
             <p className="resultWarning">
-              Reopening this tournament removes its Elo changes until the final is decided again.
+              Reopening this tournament removes its Elo changes until all results are in again.
             </p>
           )}
           {changed && next.removed.length > 0 && (
             <p className="resultWarning">
               This clears {next.removed.length} game {next.removed.length === 1 ? 'result' : 'results'}{' '}
-              and any attached PGNs, including affected later rounds.
+              and any attached PGNs
+              {pointsEvent(t) ? ' in this pairing' : ' in this pairing and affected later rounds'}.
             </p>
           )}
           {draft === null && selected && (

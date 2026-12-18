@@ -248,7 +248,7 @@
   padding-left: 40px;
 }
 .memberChoices {
-  max-height: 390px;
+  max-height: 520px;
   overflow-y: auto;
 }
 .memberChoices label,
@@ -768,5 +768,401 @@ button.pairing:hover {
   .recordView .row {
     flex-wrap: wrap;
     gap: 8px;
+  }
+}
+
+/* Tournament setup */
+.formatPicker > div,
+.formatRow,
+.pointsTabs {
+  display: flex;
+  gap: 10px;
+}
+.formatPicker > div {
+  gap: 0;
+  margin: 10px 0;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--ground);
+  border: 1px solid var(--line);
+}
+.formatPicker label {
+  position: relative;
+  flex: 1;
+  display: grid;
+  cursor: pointer;
+  min-width: 0;
+}
+.formatPicker label:first-child {
+  flex: 1.4;
+}
+.formatPicker label:last-child {
+  flex: 0.78;
+}
+.eventForm .formatPicker input[type='radio'] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+}
+.formatPicker span,
+.pointsTabs button {
+  display: grid;
+  place-items: center;
+  min-height: 41px;
+  padding: 7px 4px;
+  text-align: center;
+  border-radius: 8px;
+  font-size: 0.91rem;
+  line-height: 1.25;
+  color: var(--muted);
+  font-weight: 630;
+}
+.formatPicker label:hover span {
+  color: var(--blue);
+  background: var(--sky);
+}
+.formatPicker input:checked + span,
+.pointsTabs button[aria-pressed='true'] {
+  background: var(--navy);
+  color: white;
+}
+.formatPicker input:focus-visible + span {
+  outline: 3px solid #326ad7;
+  outline-offset: 2px;
+}
+.formatRow label {
+  flex: 1;
+  min-width: 0;
+  font-weight: 610;
+  font-size: 0.94rem;
+}
+.formatRow select {
+  margin-top: 6px;
+}
+.swissNote {
+  margin-top: 10px;
+}
+.settingLine,
+.scheduleTop,
+.pairNext,
+.scheduleCaption,
+.restLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.settingLine {
+  padding: 8px 0;
+  font-size: 0.93rem;
+}
+.settingLine .with-select {
+  width: 136px;
+}
+.eventForm .settingLine .with-select select {
+  margin: 0;
+  padding-block: 8px;
+  font-size: 0.94rem;
+}
+.perRound {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 0 10px 0 2px;
+}
+.perRound label + label {
+  border-top: 1px solid var(--line);
+}
+.scheduleSettings summary,
+.scoreRules summary {
+  color: var(--blue);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 7px 0;
+}
+.scheduleSettings details {
+  margin-bottom: 8px;
+}
+.eventSummary .champion {
+  overflow-wrap: anywhere;
+}
+.eventMeta {
+  line-height: 1.5;
+}
+.eventResult {
+  flex-shrink: 0;
+  max-width: 36%;
+}
+.eventResult b {
+  overflow-wrap: anywhere;
+}
+
+/* Points tournaments */
+.pointsBoard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.03fr) minmax(0, 1fr);
+}
+.pointsTabs {
+  display: none;
+}
+.schedulePane,
+.resultsPane {
+  padding: var(--pad);
+  min-width: 0;
+}
+.scheduleTop {
+  flex-wrap: wrap;
+  font-size: 0.89rem;
+}
+.scheduleTop .roundNav {
+  display: flex;
+  width: auto;
+  max-width: 100%;
+  gap: 3px;
+}
+.scheduleTop .roundNav select {
+  color: var(--navy);
+  font-size: 1rem;
+  min-height: 42px;
+}
+.scheduleTop .roundNav button {
+  flex: none;
+  width: 35px;
+  height: 42px;
+}
+.scheduleTop .roundNav button:disabled {
+  opacity: 0.38;
+}
+.scheduleCaption {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin: 16px 0 9px;
+  flex-wrap: wrap;
+}
+.pairNext {
+  background: var(--sky);
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+  color: var(--navy);
+  font-size: 0.9rem;
+}
+.pairNext .primary {
+  font-size: 0.9rem;
+  padding: 9px 13px;
+  min-height: 40px;
+}
+.fixture {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  grid-template-columns: 22px minmax(0, 1fr) 68px 17px;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 14px 5px;
+  line-height: 1.4;
+}
+button.fixture:hover,
+button.fixture:focus-visible {
+  background: var(--ground);
+}
+.fixture svg {
+  width: 16px;
+  color: var(--blue);
+}
+.fixturePlayers {
+  display: grid;
+  gap: 8px;
+}
+.fixtureSeat {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+}
+.fixtureSeat .disc {
+  width: 13px;
+  height: 13px;
+}
+.fixtureSeat.winner strong {
+  color: #086642;
+}
+.fixtureAction,
+.boardIndex,
+.restLine > span:last-child {
+  font-size: 0.84rem;
+  color: var(--muted);
+  text-align: center;
+}
+.fixtureAction small {
+  font-size: 0.8rem;
+  display: block;
+  color: var(--blue);
+  font-weight: 650;
+  margin-top: 4px;
+}
+.restLine {
+  border-top: 1px solid var(--line);
+  padding: 16px 6px;
+  flex-wrap: wrap;
+}
+.restLine > span:last-child {
+  white-space: nowrap;
+}
+.schedulePane > .hint {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.resultsPane {
+  border-left: 1px solid var(--line);
+}
+.resultsPane h3 {
+  margin: 0;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+}
+.resultsPane table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+  margin-top: 12px;
+}
+.resultsPane th,
+.resultsPane td {
+  padding: 12px 7px;
+  vertical-align: middle;
+  text-align: right;
+}
+.resultsPane thead th {
+  font-size: 0.8rem;
+  background: var(--ground);
+  color: var(--muted);
+  font-weight: 620;
+  padding-block: 9px;
+  white-space: nowrap;
+}
+.resultsPane th:nth-child(2) {
+  text-align: left;
+  width: 52%;
+}
+.resultsPane tbody th {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.resultsPane th:first-child,
+.resultsPane td:first-child {
+  text-align: center;
+  color: var(--muted);
+}
+.resultsPane tbody td {
+  white-space: nowrap;
+}
+.resultsPane tbody td:last-child {
+  font-size: 1rem;
+  color: var(--navy);
+  font-weight: 750;
+}
+.resultsPane tbody tr + tr > * {
+  border-top: 1px solid var(--line);
+}
+.resultsPane .firstPlace {
+  background: var(--sky);
+}
+.scoreRules,
+.scoreNote {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.scoreNote {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin: 0;
+}
+.scoreRules p + p {
+  margin-top: 7px;
+}
+@media (max-width: 1000px) {
+  .pointsBoard {
+    display: block;
+  }
+  .pointsTabs {
+    display: flex;
+    align-items: center;
+    padding: 17px var(--pad) 0;
+  }
+  .pointsTabs button {
+    flex: 1;
+    background: var(--ground);
+  }
+  .resultsPane {
+    border: 0;
+  }
+  .pointsBoard:not(.showTable) .resultsPane,
+  .pointsBoard.showTable .schedulePane {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .formatPicker span {
+    font-size: 0.835rem;
+  }
+  .formatRow {
+    flex-wrap: wrap;
+  }
+  .formatRow label {
+    flex-basis: 128px;
+  }
+  .eventResult {
+    max-width: 100%;
+  }
+  .scheduleTop .roundNav {
+    width: 100%;
+  }
+  .scheduleTop .roundNav .with-select {
+    flex: 1;
+  }
+  .fixture {
+    grid-template-columns: 15px minmax(0, 1fr) 50px 14px;
+    gap: 8px;
+    padding-inline: 0;
+  }
+  .fixtureAction {
+    font-size: 0.8rem;
+  }
+  .fixtureSeat {
+    font-size: 0.88rem;
+    gap: 7px;
+  }
+  .fixtureSeat .elo,
+  .resultsPane table .elo {
+    font-size: 0.75rem;
+  }
+  .resultsPane table {
+    font-size: 0.8rem;
+  }
+  .resultsPane th,
+  .resultsPane td {
+    padding-inline: 4px;
+  }
+  .resultsPane th:nth-child(2) {
+    width: auto;
+  }
+  .resultsPane .playerLabel {
+    display: flex;
+    flex-direction: column;
+  }
+  .resultsPane h3 {
+    min-height: 28px;
+  }
+  .eventForm .formatRow select {
+    font-size: 0.94rem;
+    padding-left: 9px;
+    padding-right: 27px;
   }
 }

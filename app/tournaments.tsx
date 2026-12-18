@@ -20,7 +20,14 @@ import {
 } from 'lucide-react'
 import { display, label, modes, type Club, type Mode } from '../lib/club'
 import {
+  archived,
   bracket,
+  formats,
+  eventRounds,
+  fullScheduleSize,
+  champions,
+  pointsEvent,
+  type Format,
   roundCount,
   points,
   results,
@@ -33,7 +40,8 @@ import {
   type Tournament,
 } from '../lib/tournaments'
 import { Avatar, PlayerLabel } from './views'
-import { RoundSettings, Series, type Review } from './series'
+import { PairingBoard, Entrant, entrantName } from './pairings'
+import { MatchSettings, RoundSettings, Series, type Review } from './series'
 import './tournaments.css'
 
 type Request = <T>(body?: Record<string, unknown>, path?: string) => Promise<T>
@@ -46,16 +54,31 @@ const status = {
 }
 const date = (value: number) =>
   new Date(value).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
-const archived = (event: Tournament) => event.status === 'finished' || event.status === 'cancelled'
+
+const formatHelp = {
+  knockout: 'Winners advance through the bracket. A loss ends a player’s run.',
+  'round-robin':
+    'Everyone plays each opponent once. With an odd number of players, each player sits out one round.',
+  swiss:
+    'After a random first round, pair players on similar scores. Everyone stays in and opponents never repeat.',
+}
 
 function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Action }) {
   const [signup, setSignup] = useState(true)
+  const [format, setFormat] = useState<Format>('knockout')
+  const [limit, setLimit] = useState(0)
+  const [baseGames, changeBase] = useState(1)
+  const [games, setGames] = useState<number[]>(() => Array(maxPlayers - 1).fill(1))
+  const elimination = format === 'knockout'
   const [mode, setMode] = useState<Mode>('rapid')
   const [selected, select] = useState<number[]>([])
   const [lengths, setLengths] = useState<number[]>(() => Array(roundCount).fill(1))
   const [search, filter] = useState('')
   const players = [...club.players].sort((a, b) => display(a).localeCompare(display(b)))
   const chosen = selected.filter((id) => players.some((p) => p.id === id))
+  const maxRounds = fullScheduleSize(signup ? maxPlayers : Math.max(2, chosen.length))
+  const selectedLimit = Math.min(maxRounds, limit)
+  const total = eventRounds(format, Math.max(2, chosen.length), selectedLimit || undefined)
   const visible = players.filter((p) =>
     (display(p) + ' ' + (p.handle || '')).toLowerCase().includes(search.trim().toLowerCase()),
   )
@@ -68,7 +91,9 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
       guests: form.has('guests'),
       signup,
       selected: chosen,
-      lengths,
+      format,
+      roundLimit: format === 'swiss' && selectedLimit ? selectedLimit : undefined,
+      lengths: elimination ? lengths : games,
     })
   }
   return (
@@ -79,26 +104,76 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
           Tournament name
           <input name="title" required maxLength={64} placeholder="Spring chess cup" />
         </label>
-        <label>
-          Game format
-          <span className="with-select">
-            <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-              {modes.map((m) => (
-                <option key={m} value={m}>
-                  {label(m)}
-                </option>
-              ))}
-            </select>
-            <ChevronDown />
-          </span>
-        </label>
+        <fieldset className="formatPicker">
+          <legend>Tournament format</legend>
+          <div>
+            {(Object.keys(formats) as Format[]).map((key) => (
+              <label key={key}>
+                <input
+                  type="radio"
+                  name="format"
+                  value={key}
+                  checked={format === key}
+                  onChange={() => setFormat(key)}
+                />
+                <span>{formats[key]}</span>
+              </label>
+            ))}
+          </div>
+          <p className="hint">{formatHelp[format]}</p>
+        </fieldset>
+        <div className="formatRow">
+          <label>
+            Time control
+            <span className="with-select">
+              <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+                {modes.map((m) => (
+                  <option key={m} value={m}>
+                    {label(m)}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown />
+            </span>
+          </label>
+          {format === 'swiss' && (
+            <label>
+              Swiss rounds
+              <span className="with-select">
+                <select value={selectedLimit} onChange={(e) => setLimit(Number(e.target.value))}>
+                  <option value={0}>
+                    {signup
+                      ? 'Automatic'
+                      : 'Automatic (' + eventRounds('swiss', Math.max(2, chosen.length)) + ')'}
+                  </option>
+                  {Array.from({ length: maxRounds }, (_, i) => (
+                    <option key={i} value={i + 1}>
+                      {i + 1}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown />
+              </span>
+            </label>
+          )}
+        </div>
+        {format === 'swiss' && (
+          <p className="hint swissNote">
+            {!selectedLimit
+              ? 'Automatic uses the final player count. For example, 8 players play 3 rounds.'
+              : signup
+                ? 'The number of rounds may be reduced if too few players sign up to avoid rematches.'
+                : 'Pair each round once all previous results are in.'}{' '}
+            An unpaired player earns 1 point.
+          </p>
+        )}
         <fieldset>
           <legend>How will players join?</legend>
           <label className="eventOption">
             <input type="radio" name="access" checked={signup} onChange={() => setSignup(true)} />
             <span>
               <b>Open signups</b>
-              <small>Members can join until you draw the bracket. You can also add members now.</small>
+              <small>Members can join until play starts. You can also add members now.</small>
             </span>
           </label>
           {signup && (
@@ -110,15 +185,27 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
           <label className="eventOption">
             <input type="radio" name="access" checked={!signup} onChange={() => setSignup(false)} />
             <span>
-              <b>Select members and draw now</b>
+              <b>{elimination ? 'Select members and draw now' : 'Select members and start now'}</b>
               <small>Randomly pair the members you choose and start the tournament.</small>
             </span>
           </label>
         </fieldset>
-        <RoundSettings signup={signup} count={chosen.length} lengths={lengths} set={setLengths} />
-        <p className="hint">
-          Single elimination, 2–{maxPlayers} players. Byes are automatic. Ratings don’t affect pairings.
-        </p>
+        {elimination ? (
+          <>
+            <RoundSettings signup={signup} count={chosen.length} lengths={lengths} set={setLengths} />
+            <p className="hint">
+              2–{maxPlayers} players. Byes are automatic. Ratings don’t affect pairings.
+            </p>
+          </>
+        ) : (
+          <MatchSettings
+            base={baseGames}
+            change={changeBase}
+            lengths={games}
+            set={setGames}
+            count={signup ? (format === 'swiss' ? selectedLimit || roundCount : maxRounds) : total}
+          />
+        )}
       </div>
       <div className="eventRoster">
         <div className="row">
@@ -168,36 +255,23 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
       </div>
       <div className="eventSubmit">
         <span role="status">
-          {chosen.length} selected{!signup && chosen.length < 2 ? ' · Choose at least two' : ''}
+          {chosen.length} selected
+          {!signup && chosen.length < 2
+            ? ' · Choose at least two'
+            : !signup && !elimination
+              ? ' · ' + total + ' round' + (total === 1 ? '' : 's')
+              : ''}
         </span>
         <a className="link push" href="#tournaments">
           Cancel
         </a>
         <button disabled={busy || (!signup && chosen.length < 2)} className="primary">
           {signup ? <UserPlus /> : <Shuffle />}
-          {signup ? 'Open signups' : 'Draw bracket'}
+          {signup ? 'Open signups' : elimination ? 'Draw bracket' : 'Start tournament'}
         </button>
       </div>
     </form>
   )
-}
-
-function entrantName(club: Club, t: Tournament, id: number) {
-  const guest = t.entrants.find((p) => p.id === id)?.alias
-  const player = club.players.find((p) => p.id === id)
-  return guest ? guest + ' (Guest)' : player ? display(player) : 'Member ' + id
-}
-function Entrant({ club, t, id }: { club: Club; t: Tournament; id: number }) {
-  const p = club.players.find((p) => p.id === id)
-  const guest = t.entrants.find((e) => e.id === id)?.alias
-  if (!p || guest)
-    return (
-      <span className="playerLabel">
-        <b>{guest || 'Member ' + id}</b>
-        <span className="elo">{guest ? 'Guest' : club.guest ? 'Unlinked' : 'Inactive'}</span>
-      </span>
-    )
-  return <PlayerLabel player={p} format={t.mode} />
 }
 
 function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
@@ -248,7 +322,7 @@ function DeleteTournament({ t, run, busy }: { t: Tournament; run: Action; busy: 
             <>
               <p>
                 Delete <strong>{selected.title}</strong> from History for everyone? This permanently
-                removes its registrations, bracket and results. Club Elo will be recalculated without
+                removes its registrations, pairings and results. Club Elo will be recalculated without
                 this tournament. Chess.com games will stay the same.
               </p>
               <div className="formActions">
@@ -449,7 +523,10 @@ function EventPage({
     version: number
   } | null>(null)
   const rounds = bracket(t)
-  const champion = rounds.at(-1)?.[0].winner
+  const leaders = champions(t, rounds)
+  const league = pointsEvent(t)
+  const begin = league ? 'Start tournament' : 'Draw bracket'
+  const choose = (m: Match) => ask({ op: 'result', match: m, version: t.version })
   const open = t.status === 'open'
   const entered = t.entrants.some((p) => p.id === viewer)
   const eligible = !club.guest || t.guests
@@ -478,8 +555,8 @@ function EventPage({
               <span className={'eventState ' + t.status}>{status[t.status]}</span>
             </div>
             <p className="eventMeta">
-              {label(t.mode)} · {t.entrants.length} {t.entrants.length === 1 ? 'player' : 'players'} ·{' '}
-              {date(t.finished || t.created)}
+              {formats[t.format ?? 'knockout']} · {label(t.mode)} · {t.entrants.length}{' '}
+              {t.entrants.length === 1 ? 'player' : 'players'} · {date(t.finished || t.created)}
             </p>
           </div>
           {admin && !archived(t) && (
@@ -498,34 +575,56 @@ function EventPage({
                   onClick={() => ask({ op: 'start', version: t.version })}
                 >
                   <Shuffle />
-                  Draw bracket
+                  {begin}
                 </button>
               )}
             </div>
           )}
-          {champion && (
+          {leaders.length > 0 && (
             <div className="champion">
               <Trophy />
               <div>
-                <small>Champion</small>
-                <Entrant club={club} t={t} id={champion} />
+                <small>{leaders.length > 1 ? 'Shared first place' : 'Champion'}</small>
+                {leaders.length > 3 ? (
+                  <b>{leaders.length} players tied</b>
+                ) : (
+                  leaders.map((id) => (
+                    <div key={id}>
+                      <Entrant club={club} t={t} id={id} />
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
         </div>
         {t.slots.length ? (
-          <DrawBoard
-            t={t}
-            club={club}
-            admin={admin}
-            choose={(m) => {
-              ask({ op: 'result', match: m, version: t.version })
-            }}
-          />
+          league ? (
+            <PairingBoard
+              t={t}
+              club={club}
+              admin={admin}
+              busy={busy}
+              run={run}
+              choose={choose}
+              rounds={rounds}
+            />
+          ) : (
+            <DrawBoard t={t} club={club} admin={admin} choose={choose} />
+          )
         ) : (
           <div className="signupLayout">
             <div className="entrants">
               <h3>Registered players</h3>
+              {league && (
+                <p className="hint">
+                  {formatHelp[t.format!]}{' '}
+                  {t.format === 'swiss' &&
+                    (t.roundLimit
+                      ? 'Up to ' + t.roundLimit + ' rounds.'
+                      : 'The number of rounds depends on signups.')}
+                </p>
+              )}
               {t.entrants.map((p) => (
                 <div className="row" key={p.id}>
                   <Entrant club={club} t={t} id={p.id} />
@@ -548,9 +647,9 @@ function EventPage({
                 <h3>{entered ? 'You’re registered' : eligible ? 'Join tournament' : 'Members only'}</h3>
                 <p>
                   {!eligible
-                    ? 'Guests can follow the bracket once play starts.'
+                    ? 'Guests can follow the tournament once play starts.'
                     : entered
-                      ? 'You can withdraw until the bracket is drawn.'
+                      ? 'You can withdraw until play starts.'
                       : t.guests
                         ? 'Members and guests can sign up until the draw.'
                         : 'Only club members can sign up.'}
@@ -605,11 +704,15 @@ function EventPage({
           close={close}
           title={
             match
-              ? roundName(rounds[Number(match.key.split('-')[0])].length) +
+              ? (league
+                  ? 'Round ' + (1 + Number(match.key.split('-')[0]))
+                  : roundName(rounds[Number(match.key.split('-')[0])].length)) +
                 ' · Match ' +
                 (1 + Number(match.key.split('-')[1]))
               : confirm.op === 'start'
-                ? 'Draw the bracket?'
+                ? league
+                  ? 'Start tournament?'
+                  : 'Draw the bracket?'
                 : confirm.op === 'cancel'
                   ? 'Cancel tournament?'
                   : confirm.op === 'leave'
@@ -637,9 +740,20 @@ function EventPage({
             <>
               <p>
                 {confirm.op === 'start'
-                  ? 'Registration will close and ' +
-                    t.entrants.length +
-                    ' players will be paired at random.'
+                  ? league
+                    ? 'Registration will close. ' +
+                      t.entrants.length +
+                      ' players will play ' +
+                      eventRounds(t.format!, t.entrants.length, t.roundLimit) +
+                      ' round' +
+                      (eventRounds(t.format!, t.entrants.length, t.roundLimit) === 1 ? '' : 's') +
+                      '. ' +
+                      (t.format === 'swiss'
+                        ? 'Pair each new round after recording all results.'
+                        : 'All pairings will be published now.')
+                    : 'Registration will close and ' +
+                      t.entrants.length +
+                      ' players will be paired at random.'
                   : confirm.op === 'cancel'
                     ? 'This ends play and saves the tournament in History as cancelled. Cancelled tournaments don’t count toward club Elo.'
                     : confirm.op === 'leave'
@@ -654,7 +768,7 @@ function EventPage({
                 </button>
                 <button className="primary" disabled={busy} onClick={apply}>
                   {confirm.op === 'start'
-                    ? 'Draw bracket'
+                    ? begin
                     : confirm.op === 'cancel'
                       ? 'Cancel tournament'
                       : confirm.op === 'leave'
@@ -813,7 +927,7 @@ export default function Tournaments({
               ? 'Completed and cancelled tournaments will appear here.'
               : admin
                 ? 'Select members for a random draw or open signups for the club.'
-                : 'Check back here for signups and live brackets.'}
+                : 'Check back here for signups and pairings.'}
           </p>
           {!history && data.tournaments.length > 0 && (
             <a className="link" href="#tournaments/history">
@@ -824,7 +938,8 @@ export default function Tournaments({
       ) : (
         <div className="panel eventList">
           {list.map((t) => {
-            const champion = bracket(t).at(-1)?.[0].winner
+            const leaders = champions(t),
+              champion = leaders[0]
             return (
               <div key={t.id} className="eventRow">
                 <a href={'#tournaments/' + t.id}>
@@ -835,15 +950,21 @@ export default function Tournaments({
                     <h2>{t.title}</h2>
                     <div className="eventMeta">
                       <Clock3 />
-                      {label(t.mode)} · {t.entrants.length}{' '}
+                      {formats[t.format ?? 'knockout']} · {label(t.mode)} · {t.entrants.length}{' '}
                       {t.entrants.length === 1 ? 'player' : 'players'} · {date(t.finished || t.created)}
                     </div>
                   </div>
                   <div className="eventResult">
                     {champion ? (
                       <>
-                        <span className="muted">Champion</span>
-                        <Entrant t={t} club={club} id={champion} />
+                        <span className="muted">
+                          {leaders.length > 1 ? 'Shared first place' : 'Champion'}
+                        </span>
+                        {leaders.length > 1 ? (
+                          <b>{leaders.length} players</b>
+                        ) : (
+                          <Entrant t={t} club={club} id={champion} />
+                        )}
                       </>
                     ) : (
                       <>

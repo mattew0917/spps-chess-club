@@ -1,7 +1,9 @@
 import { modes } from '../lib/club.ts'
 import {
   bracket,
-  drawSlots,
+  complete,
+  played,
+  pointsEvent,
   results,
   revised,
   maxSeries,
@@ -11,6 +13,7 @@ import {
   type Draw,
 } from '../lib/tournaments.ts'
 import { parseRecord, resultCode, gameNotation } from '../lib/notation.ts'
+import { start, pairSwiss } from './swiss.ts'
 import { ClubError } from '../lib/chesscom.ts'
 
 type Row = Omit<Tournament, keyof Draw | 'guests'> & { data: string; guests: number }
@@ -28,11 +31,27 @@ function clean(value: unknown, limit: number) {
 }
 type Archive = Record<string, { start: string; body: string }>
 function unpack({ data, guests, ...row }: Row): Tournament {
-  const { notation, ...draw } = JSON.parse(data)
+  const { notation, reserve, ...draw } = JSON.parse(data)
   return { ...row, guests: !!guests, ...draw }
 }
-function pack({ entrants, slots, winners, lengths, scores, records }: Draw, notation?: Archive) {
-  const data = JSON.stringify({ entrants, slots, winners, lengths, scores, records, notation })
+function pack(
+  { entrants, slots, winners, lengths, scores, records, format, pairings, roundLimit }: Draw,
+  notation?: Archive,
+  reserve?: number[][],
+) {
+  const data = JSON.stringify({
+    entrants,
+    slots,
+    winners,
+    lengths,
+    scores,
+    records,
+    format,
+    pairings,
+    roundLimit,
+    notation,
+    reserve,
+  })
   check(
     data.length <= 1650000,
     'This tournament has reached the PGN storage limit. Shorten the game or remove an older PGN.',
@@ -42,7 +61,7 @@ function pack({ entrants, slots, winners, lengths, scores, records }: Draw, nota
 
 export async function readNotation(db: D1Database, admin: boolean, params: URLSearchParams) {
   const ref = params.get('record') || ''
-  check(/^\d+-\d+\.\d+$/.test(ref), 'Choose a game in the bracket.')
+  check(/^\d+-\d+\.\d+$/.test(ref), 'Choose a game in the tournament.')
   const row = await db
     .prepare('SELECT * FROM tournaments WHERE id=?')
     .bind(Number(params.get('tournaments')))
@@ -63,7 +82,7 @@ export async function readNotation(db: D1Database, admin: boolean, params: URLSe
 const reply = (value: unknown, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } })
 const conflict = () =>
-  reply({ error: 'The tournament changed. Check the updated bracket and try again.' }, 409)
+  reply({ error: 'The tournament changed. Check the updated results and try again.' }, 409)
 const denied = () => reply({ error: 'You do not have permission to do that.' }, 403)
 
 async function checkRoster(db: D1Database, draw: Draw) {
@@ -76,7 +95,7 @@ async function checkRoster(db: D1Database, draw: Draw) {
     draw.entrants.every(
       (p) => members.get(p.id) === 'active' || (p.alias && members.get(p.id) === 'guest'),
     ),
-    'Remove any inactive players before drawing the bracket.',
+    'Remove any inactive players before starting the tournament.',
   )
 }
 
@@ -113,17 +132,35 @@ export async function tournamentApi(
       'Choose between 2 and ' + maxPlayers + ' different members or open signups.',
     )
     const draw: Draw = { entrants: selected.map((id) => ({ id })), slots: [], winners: {} }
+    const format = body.format === undefined ? 'knockout' : body.format
+    check(
+      format === 'knockout' || format === 'round-robin' || format === 'swiss',
+      'Choose a tournament format.',
+    )
+    draw.format = format
+    if (body.roundLimit !== undefined) {
+      const limit = body.roundLimit
+      check(
+        format === 'swiss' &&
+          typeof limit === 'number' &&
+          Number.isInteger(limit) &&
+          limit >= 1 &&
+          limit < maxPlayers,
+        'Choose a valid number of Swiss rounds.',
+      )
+      draw.roundLimit = limit
+    }
     if (body.lengths !== undefined) {
       check(
         Array.isArray(body.lengths) &&
-          body.lengths.length <= roundCount &&
+          body.lengths.length <= (pointsEvent(draw) ? maxPlayers - 1 : roundCount) &&
           body.lengths.every((n) => Number.isInteger(n) && n >= 1 && n <= maxSeries),
         'Choose 1 to ' + maxSeries + ' games for each round.',
       )
       draw.lengths = body.lengths
     }
     await checkRoster(db, draw)
-    if (!open) draw.slots = drawSlots(draw.entrants)
+    const reserve = open ? undefined : start(draw)
     const row = await db
       .prepare(
         'INSERT INTO tournaments(title,mode,guests,status,created,data) VALUES(?,?,?,?,?,?) RETURNING *',
@@ -134,7 +171,7 @@ export async function tournamentApi(
         open && body.guests === true ? 1 : 0,
         open ? 'open' : 'live',
         Date.now(),
-        pack(draw),
+        pack(draw, undefined, reserve),
       )
       .first<Row>()
     return reply({ viewer: viewer.id, tournament: unpack(row!) })
@@ -143,7 +180,9 @@ export async function tournamentApi(
   const row = await db.prepare('SELECT * FROM tournaments WHERE id=?').bind(id).first<Row>()
   check(row, 'Tournament not found.')
   const event = unpack(row)
-  const notation: Archive = JSON.parse(row.data).notation ?? {}
+  const savedData = JSON.parse(row.data)
+  const notation: Archive = savedData.notation ?? {}
+  let reserve: number[][] | undefined = savedData.reserve
   if (!registration && event.version !== body.version) return conflict()
   if (op === 'delete') {
     check(
@@ -165,7 +204,7 @@ export async function tournamentApi(
       check(event.entrants.length < maxPlayers, 'This tournament is full.')
       const alias = viewer.guest ? clean(body.alias, 24) : undefined
       if (viewer.guest) {
-        check(alias, 'Enter a short guest name for the bracket.')
+        check(alias, 'Enter a short guest name for the tournament.')
         check(
           !event.entrants.some((e) => e.alias?.toLowerCase() === alias.toLowerCase()),
           'Choose another guest name. That one is taken.',
@@ -188,7 +227,7 @@ export async function tournamentApi(
     } else if (op === 'start') {
       check(event.entrants.length >= 2, 'At least two players are needed.')
       await checkRoster(db, event)
-      event.slots = drawSlots(event.entrants)
+      reserve = start(event)
       event.status = 'live'
     } else {
       const remove = op === 'leave' ? viewer.id : body.player
@@ -198,6 +237,14 @@ export async function tournamentApi(
       )
       event.entrants = event.entrants.filter((p) => p.id !== remove)
     }
+  } else if (op === 'pair') {
+    const rounds = bracket(event)
+    check(
+      event.format === 'swiss' && event.status === 'live' && rounds.length < event.roundLimit!,
+      'No Swiss round is available to pair.',
+    )
+    check(played(rounds), 'Finish every pairing before starting the next round.')
+    reserve = pairSwiss(event, reserve)
   } else if (op === 'result') {
     check(
       event.status === 'live' || event.status === 'finished',
@@ -209,14 +256,14 @@ export async function tournamentApi(
     const old = results(event, match)
     check(
       body.index !== undefined || old.length < 2,
-      'Refresh the bracket and select an individual game.',
+      'Refresh the tournament and select an individual game.',
     )
     const i = body.index === undefined ? 0 : body.index
     check(
       typeof i === 'number' &&
         Number.isSafeInteger(i) &&
         i >= 0 &&
-        (i < old.length || (!match.winner && i === old.length)),
+        (i < old.length || (match.winner === null && i === old.length)),
       'Choose the next game or a recorded game.',
     )
     const winner = body.winner
@@ -267,9 +314,9 @@ export async function tournamentApi(
     scores[match.key] = next.games
     if (next.winner === null) delete event.winners[match.key]
     else event.winners[match.key] = next.winner
-    const champion = bracket(event).at(-1)?.[0].winner
-    event.status = champion ? 'finished' : 'live'
-    event.finished = champion ? (event.finished ?? Date.now()) : null
+    const done = complete(event)
+    event.status = done ? 'finished' : 'live'
+    event.finished = done ? (event.finished ?? Date.now()) : null
   } else if (op === 'cancel') {
     check(event.status === 'open' || event.status === 'live', 'This tournament is already closed.')
     event.status = 'cancelled'
@@ -280,7 +327,7 @@ export async function tournamentApi(
     .prepare(
       'UPDATE tournaments SET status=?,finished=?,data=?,version=version+1 WHERE id=? AND version=? RETURNING *',
     )
-    .bind(event.status, event.finished, pack(event, notation), event.id, event.version)
+    .bind(event.status, event.finished, pack(event, notation, reserve), event.id, event.version)
     .first<Row>()
   if (!saved) return registration && retries ? tournamentApi(db, viewer, body, retries - 1) : conflict()
   return reply({ viewer: viewer.id, tournament: unpack(saved) })

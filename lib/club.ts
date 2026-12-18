@@ -55,7 +55,7 @@ export const defaultAbout: AboutPage = {
   title: 'SPPS Chess Club',
   intro:
     'We’re a chess club for SPPS students in grades 9–12. Come play a game, try a new opening or bring a position you couldn’t figure out.',
-  body: 'We play each other on Chess.com and run club tournaments. Our leaderboard updates after each tournament final. Only matches between two members count toward club Elo. Friendly games and Chess.com ratings have no effect.\n\nBetween games, use the opening dictionary to learn a new line or bring a game to the analysis board. Guests can practice here too. To become a member, ask a club admin for an invite code.',
+  body: 'We play each other on Chess.com and run club tournaments. Our leaderboard updates when each tournament ends. Only matches between two members count toward club Elo. Friendly games and Chess.com ratings have no effect.\n\nBetween games, use the opening dictionary to learn a new line or bring a game to the analysis board. Guests can practice here too. To become a member, ask a club admin for an invite code.',
 }
 export type Club = {
   about?: AboutPage
