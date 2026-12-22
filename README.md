@@ -102,9 +102,11 @@ Go to **Tournaments → New tournament**. Enter a name, select a tournament form
 
 | Tournament format | Pairings | How to win |
 | --- | --- | --- |
-| Single elimination | Random bracket with automatic first-round byes. Winners advance. | Win the final. A tied match continues with tiebreak games. |
+| Single elimination | Random bracket with automatic first-round byes. Winners advance. | Win the final, or share first place if final tiebreaks are off and the score is tied. |
 | Round Robin | Each player meets everyone else once. The full schedule appears at the start. With an odd field, everyone sits out once for zero points. | Highest score, then Sonneborn–Berger (SB). |
 | Swiss | The first round is random. After saving all results, an admin chooses **Pair round 2** and repeats for each new round. | Highest score, then Buchholz (BH). |
+
+**Play tiebreak games in the final** is on by default for single elimination. Turn it off to let the finalists share first place if they finish the scheduled games level. Earlier knockout rounds always require a winner. Admins can also choose **Change** next to the rule on an open or live tournament before a final tiebreak game has been recorded. Turning the setting off while the final is tied after all scheduled games finishes the tournament immediately. Existing tournaments keep their original rules unless an admin changes them.
 
 **Swiss rounds** defaults to the smallest number of rounds for which two raised to that power covers the roster. For example, 8 players get 3 rounds and 9–16 players get 4 rounds. You can choose a different count. At the start, rounds are capped at the number of distinct opponents, plus one bye round for odd-sized fields. The club pairing algorithm favors similar scores and balances starting colors when possible. Nobody plays an opponent twice. An odd field gives a full-point bye to one eligible player each round, favoring lower scores. No one gets a second bye. For unusually long events, the server keeps a backup schedule so it can finish without rematches.
 
@@ -125,7 +127,7 @@ From **Tournaments → History**, select a pairing and a game. Signed-in guests 
 
 The leaderboard uses the results saved by admins in completed club tournaments. Each player starts at 1000 and earns a rank after a match against another member in a completed tournament. Admins count as members. A guest entry remains unrated even if that person later joins the club. Byes, unfinished and cancelled tournaments, friendlies and all Chess.com imports are excluded.
 
-- When the tournament finishes, the server replays completed tournaments in finish order, breaking timestamp ties by event ID. Within each tournament it rates every game in round and game order, including draws and tiebreaks. Standard Elo uses K = 32, with scores of 1, ½ or 0 for a win, draw or loss. Against an equal opponent a win earns 16 points. A draw between unequal players rewards the lower-rated player. Each transfer is rounded to whole points.
+- When the tournament finishes, the server replays completed tournaments in finish order, breaking timestamp ties by event ID. Within each tournament it rates every game in round and game order, including draws and tiebreaks. Standard Elo uses K = 32, with scores of 1, ½ or 0 for a win, draw or loss. Against an equal opponent a win earns 16 points. A draw scores half a point for each player, including a drawn game in a shared final. For example, if a player rated 1000 draws with a player rated 800, their new ratings are 992 and 808. Sharing first place awards no extra Elo. Each transfer is rounded to whole points.
 - **All formats** ranks players across every tournament format. A format filter shows a separate Elo calculated from that format alone. Players with equal Elo share a rank. **Last change** shows the latest individual rated game.
 - Corrections and deletions recalculate the affected ratings from the saved results. Reopening a finished tournament temporarily excludes every match in it. Its results count again when all results are recorded.
 - Ratings follow the club account. Connecting, changing or disconnecting a Chess.com handle does not change club Elo.

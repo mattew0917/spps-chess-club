@@ -1166,3 +1166,22 @@ button.fixture:focus-visible {
     padding-right: 27px;
   }
 }
+
+.eventSettings .finalRule {
+  border-top: 1px solid var(--line);
+  margin: 16px 0;
+  padding-top: 16px;
+  color: var(--ink);
+  font-size: 0.94rem;
+}
+.eventSettings .finalRule small {
+  font-size: 0.875rem;
+}
+.eventMeta.finalRuleStatus {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.finalRuleStatus .link {
+  font-size: inherit;
+  padding: 3px 0;
+}

@@ -26,6 +26,7 @@ import {
   eventRounds,
   fullScheduleSize,
   champions,
+  canChangeFinalTiebreak,
   pointsEvent,
   type Format,
   roundCount,
@@ -67,6 +68,7 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
   const [signup, setSignup] = useState(true)
   const [format, setFormat] = useState<Format>('knockout')
   const [limit, setLimit] = useState(0)
+  const [finalTiebreak, setFinalTiebreak] = useState(true)
   const [baseGames, changeBase] = useState(1)
   const [games, setGames] = useState<number[]>(() => Array(maxPlayers - 1).fill(1))
   const elimination = format === 'knockout'
@@ -92,6 +94,7 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
       signup,
       selected: chosen,
       format,
+      finalTiebreak: elimination ? finalTiebreak : undefined,
       roundLimit: format === 'swiss' && selectedLimit ? selectedLimit : undefined,
       lengths: elimination ? lengths : games,
     })
@@ -193,6 +196,22 @@ function CreateEvent({ club, busy, run }: { club: Club; busy: boolean; run: Acti
         {elimination ? (
           <>
             <RoundSettings signup={signup} count={chosen.length} lengths={lengths} set={setLengths} />
+            <label className="check eventOption finalRule">
+              <input
+                type="checkbox"
+                name="finalTiebreak"
+                checked={finalTiebreak}
+                onChange={(e) => setFinalTiebreak(e.target.checked)}
+              />
+              <span>
+                <b>Play tiebreak games in the final</b>
+                <small>
+                  {finalTiebreak
+                    ? 'If the final ends level, play extra games until someone wins.'
+                    : 'If the final ends level, both finalists share first place.'}
+                </small>
+              </span>
+            </label>
             <p className="hint">
               2–{maxPlayers} players. Byes are automatic. Ratings don’t affect pairings.
             </p>
@@ -450,9 +469,9 @@ function DrawBoard({
                         {m.bye ? 'Bye' : 'Winner of match ' + (j * 2 + k + 1)}
                       </span>
                     )}
-                    {!!id && (gameLimit(t, m.key) > 1 || games.length > 1) && !m.bye && (
-                      <b>{points(games, id)}</b>
-                    )}
+                    {!!id &&
+                      (gameLimit(t, m.key) > 1 || games.length > 1 || m.winner === 0) &&
+                      !m.bye && <b>{points(games, id)}</b>}
                     {id && m.winner === id ? <Check aria-label="Winner" /> : null}
                   </span>
                 ))
@@ -460,7 +479,7 @@ function DrawBoard({
                   <div className="drawPair" key={m.key}>
                     <div className="drawMatch">
                       <div className="matchLabel">
-                        Match {j + 1}
+                        {m.winner === 0 ? 'Shared first place' : 'Match ' + (j + 1)}
                         {m.bye ? ' · Bye' : canEdit ? <Pencil /> : null}
                         {canOpen && records > 0 && (
                           <span className="hasRecord">
@@ -473,7 +492,11 @@ function DrawBoard({
                           className="pairing"
                           onClick={() => choose(m)}
                           aria-label={
-                            (!canEdit ? 'View games' : m.winner ? 'Edit result' : 'Set winner') +
+                            (!canEdit
+                              ? 'View games'
+                              : m.winner !== null
+                                ? 'Edit result'
+                                : 'Set winner') +
                             ' for ' +
                             entrantName(club, t, m.a!) +
                             ' vs ' +
@@ -525,6 +548,11 @@ function EventPage({
   const rounds = bracket(t)
   const leaders = champions(t, rounds)
   const league = pointsEvent(t)
+  const extra = t.finalTiebreak !== false
+  const final = rounds.at(-1)?.[0]
+  const tied =
+    !league && final && final.winner === null && results(t, final).length === gameLimit(t, final.key)
+  const ruleChange = confirm?.op === 'final-tiebreak'
   const begin = league ? 'Start tournament' : 'Draw bracket'
   const choose = (m: Match) => ask({ op: 'result', match: m, version: t.version })
   const open = t.status === 'open'
@@ -536,7 +564,12 @@ function EventPage({
   function apply() {
     if (!confirm) return
     close()
-    run(confirm.op, { match: match?.key, player: confirm.player, version: confirm.version })
+    run(confirm.op, {
+      match: match?.key,
+      player: confirm.player,
+      version: confirm.version,
+      finalTiebreak: ruleChange ? !extra : undefined,
+    })
   }
   return (
     <>
@@ -558,6 +591,21 @@ function EventPage({
               {formats[t.format ?? 'knockout']} · {label(t.mode)} · {t.entrants.length}{' '}
               {t.entrants.length === 1 ? 'player' : 'players'} · {date(t.finished || t.created)}
             </p>
+            {!league && (
+              <p className="eventMeta finalRuleStatus">
+                {extra ? 'Final tiebreaks on' : 'Tied final shares first place'}
+                {admin && canChangeFinalTiebreak(t, rounds) && (
+                  <button
+                    className="link"
+                    disabled={busy}
+                    aria-label="Change final tiebreaks"
+                    onClick={() => ask({ op: 'final-tiebreak', version: t.version })}
+                  >
+                    Change
+                  </button>
+                )}
+              </p>
+            )}
           </div>
           {admin && !archived(t) && (
             <div className="actions">
@@ -703,25 +751,47 @@ function EventPage({
         <Dialog
           close={close}
           title={
-            match
-              ? (league
-                  ? 'Round ' + (1 + Number(match.key.split('-')[0]))
-                  : roundName(rounds[Number(match.key.split('-')[0])].length)) +
-                ' · Match ' +
-                (1 + Number(match.key.split('-')[1]))
-              : confirm.op === 'start'
-                ? league
-                  ? 'Start tournament?'
-                  : 'Draw the bracket?'
-                : confirm.op === 'cancel'
-                  ? 'Cancel tournament?'
-                  : confirm.op === 'leave'
-                    ? 'Withdraw from this tournament?'
-                    : 'Remove player?'
+            ruleChange
+              ? extra
+                ? 'Turn off final tiebreaks?'
+                : 'Turn on final tiebreaks?'
+              : match
+                ? (league
+                    ? 'Round ' + (1 + Number(match.key.split('-')[0]))
+                    : roundName(rounds[Number(match.key.split('-')[0])].length)) +
+                  ' · Match ' +
+                  (1 + Number(match.key.split('-')[1]))
+                : confirm.op === 'start'
+                  ? league
+                    ? 'Start tournament?'
+                    : 'Draw the bracket?'
+                  : confirm.op === 'cancel'
+                    ? 'Cancel tournament?'
+                    : confirm.op === 'leave'
+                      ? 'Withdraw from this tournament?'
+                      : 'Remove player?'
           }
         >
           {confirm.version !== t.version ? (
             <p>The tournament has changed. Close this window and check the latest results.</p>
+          ) : ruleChange ? (
+            <>
+              <p>
+                {tied
+                  ? 'The scheduled final games ended level. This will finish the tournament now with both finalists in first place. All recorded games will count under the usual club Elo rules.'
+                  : extra
+                    ? 'If the scheduled final games end level, both finalists will share first place. Earlier rounds still require a winner.'
+                    : 'If the final ends level, the finalists will play extra games until one wins.'}
+              </p>
+              <div className="formActions">
+                <button className="outline" onClick={close}>
+                  Back
+                </button>
+                <button className="primary" disabled={busy} onClick={apply}>
+                  {tied ? 'Finish with shared first' : extra ? 'Turn off' : 'Turn on'}
+                </button>
+              </div>
+            </>
           ) : match ? (
             <Series
               m={match}
@@ -835,7 +905,7 @@ export default function Tournaments({
         version: event?.version,
         ...extra,
       })
-      if (op === 'result' || op === 'cancel' || op === 'delete') onResults()
+      if (op === 'result' || op === 'cancel' || op === 'delete' || op === 'final-tiebreak') onResults()
       if ('deleted' in result) {
         set(
           (prev) =>

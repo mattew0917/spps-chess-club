@@ -14,6 +14,8 @@ export type Draw = {
   winners: Record<string, number>
   // Older events have no format and are always single elimination.
   format?: Format
+  // Older knockout brackets play extra games until someone wins.
+  finalTiebreak?: boolean
   // Round pairs are flattened [White, Black, ...]. Zero is a rest or bye.
   pairings?: number[][]
   roundLimit?: number
@@ -99,6 +101,10 @@ export function roundRobin(seed: number[]) {
   return rounds
 }
 
+export function isFinal(draw: Draw, key: string) {
+  return !pointsEvent(draw) && draw.slots.length >= 2 && key === Math.log2(draw.slots.length) - 1 + '-0'
+}
+
 export function bracket(draw: Draw): Match[][] {
   if (pointsEvent(draw))
     return (draw.pairings ?? []).map((row, i) => {
@@ -121,7 +127,8 @@ export function bracket(draw: Draw): Match[][] {
         b = slots[i + 1]
       const bye = !rounds.length && (!a || !b)
       const result = draw.winners[key]
-      const winner = bye ? a || b : a && b && (result === a || result === b) ? result : null
+      const shared = result === 0 && slots.length === 2 && draw.finalTiebreak === false
+      const winner = bye ? a || b : a && b && (result === a || result === b || shared) ? result : null
       round.push({ key, a, b, bye, winner })
     }
     rounds.push(round)
@@ -163,6 +170,11 @@ export function seriesLabel(limit: number) {
 export function results(draw: Draw, match: Match): number[] {
   return draw.scores?.[match.key] ?? (match.winner && !match.bye ? [match.winner] : [])
 }
+export function canChangeFinalTiebreak(t: Tournament, rounds = bracket(t)) {
+  if (pointsEvent(t) || archived(t)) return false
+  const final = rounds.at(-1)?.[0]
+  return !final || results(t, final).length <= gameLimit(t, final.key)
+}
 export function points(scores: number[], player: number) {
   return scores.reduce((sum, w) => sum + (w === 0 ? 0.5 : w === player ? 1 : 0), 0)
 }
@@ -177,7 +189,8 @@ export function series(draw: Draw, match: Match, games: number[]) {
     }
   }
   // Zero denotes a completed draw. Null always means a result is still needed.
-  return { winner: pointsEvent(draw) && games.length >= limit ? 0 : null, games }
+  const allowTie = pointsEvent(draw) || (draw.finalTiebreak === false && isFinal(draw, match.key))
+  return { winner: allowTie && games.length >= limit ? 0 : null, games }
 }
 
 export function revised(draw: Draw, match: Match, index: number, value: number | null) {
@@ -202,7 +215,7 @@ export function played(rounds: Match[][]) {
 export function complete(draw: Draw, rounds = bracket(draw)) {
   return pointsEvent(draw)
     ? rounds.length === draw.roundLimit && played(rounds)
-    : !!rounds.at(-1)?.[0].winner
+    : rounds.at(-1)?.[0]?.winner != null
 }
 
 export function table(draw: Draw, rounds = bracket(draw)) {
@@ -255,7 +268,9 @@ export function table(draw: Draw, rounds = bracket(draw)) {
 
 export function champions(t: Tournament, rounds = bracket(t)) {
   if (t.status !== 'finished') return []
-  const winner = rounds.at(-1)?.[0].winner
+  const final = rounds.at(-1)?.[0]
+  if (!pointsEvent(t) && final?.winner === 0 && final.a && final.b) return [final.a, final.b]
+  const winner = final?.winner
   return pointsEvent(t)
     ? table(t, rounds)
         .filter((p) => p.rank === 1)

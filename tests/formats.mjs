@@ -243,4 +243,103 @@ for (const format of ['round-robin', 'swiss']) {
 console.log(
   'PASS both formats with guest signup, odd field, draws, admin-only scores, single rated member game',
 )
+{
+  const ko = { ...create, format: 'knockout', finalTiebreak: false }
+  const setRule = (t, value) => op(t, 'final-tiebreak', { finalTiebreak: value })
+  await assert.rejects(call({ ...ko, finalTiebreak: 'off' }), /tiebreak/)
+  for (const format of ['swiss', 'round-robin']) {
+    await assert.rejects(call({ ...ko, format }), /tiebreak/)
+    const event = await call({ ...create, format })
+    await assert.rejects(call(setRule(event, false)), /tiebreak/)
+    await call(op(await call(op(event, 'cancel')), 'delete'))
+  }
+  let t = await call({ ...ko, lengths: [3, 1], signup: true })
+  await call(setRule(t, true), member, 403)
+  const old = t
+  t = await call(setRule(t, true))
+  await call(setRule(old, false), admin, 409)
+  t = await call(setRule(t, false))
+  t = await call(op(t, 'start'))
+  assert.equal(t.finalTiebreak, false)
+  const [a, b] = bracket(t)[0]
+  t = await call(score(t, a, 0))
+  assert.equal(bracket(t)[0][0].winner, null)
+  t = await call(score(t, a, a.a, { index: 1 }))
+  t = await call(score(t, b, b.b))
+  const final = bracket(t)[1][0]
+  assert.equal(final.a, a.a)
+  t = await call(score(t, final, final.a))
+  t = await call(score(t, final, final.b, { index: 1 }))
+  assert.equal(t.status, 'live')
+  assert.equal(ratings().size, 0)
+  t = await call(score(t, final, 0, { index: 2, white: final.a, pgn }))
+  assert.equal(t.status, 'finished')
+  assert.deepEqual(champions(t), [final.a, final.b])
+  assert.equal(ratings().get(final.a).all.games, 5)
+  assert.equal(ratings().get(final.b).all.games, 4)
+  const record = await readNotation(
+    db,
+    false,
+    new URLSearchParams({ tournaments: t.id, record: '1-0.2', version: t.version }),
+  )
+  assert.match((await record.json()).pgn, /Nc6/)
+  await assert.rejects(call(score(t, final, final.a, { index: 3 })), /next game/)
+  await assert.rejects(call(setRule(t, true)), /tiebreak/)
+  t = await call(score(t, final, final.a, { index: 2, pgn: null }))
+  assert.deepEqual(champions(t), [final.a])
+  t = await call(score(t, final, 0, { index: 2 }))
+  assert.equal(champions(t).length, 2)
+  t = await call(score(t, a, a.b, { index: 1 }))
+  assert.equal(t.status, 'live')
+  assert.deepEqual(champions(t), [])
+  assert.equal(ratings().size, 0)
+  t = await call(op(t, 'cancel'))
+  await call(op(t, 'delete'))
+
+  const singles = { ...ko, selected: [1, 2] }
+  const on = await call({ ...singles, finalTiebreak: undefined })
+  const first = bracket(on)[0][0]
+  let pending = await call(score(on, first, 0))
+  assert.equal(pending.status, 'live')
+  pending = await call(score(pending, first, 0, { index: 1 }))
+  await assert.rejects(call(setRule(pending, false)), /tiebreak/)
+  pending = await call(score(pending, first, first.a, { index: 2 }))
+  assert.equal(pending.status, 'finished')
+  assert.deepEqual(champions(pending), [first.a])
+  await call(op(pending, 'delete'))
+  console.log(
+    'PASS optional final tiebreak, required semifinal tiebreak, joint winners, PGNs, permissions and result corrections',
+  )
+
+  // Replay real tournament results to put player 2 at 800 and leave player 1 at the 1000 starting rating.
+  const previous = Array.from({ length: 22 }, (_, i) => {
+    const opponent = i < 16 ? 3 : i - 12
+    return {
+      mode: 'rapid',
+      data: JSON.stringify({
+        slots: [2, opponent],
+        entrants: [{ id: 2 }, { id: opponent }],
+        winners: { '0-0': opponent },
+      }),
+    }
+  })
+  assert.equal(tournamentRatings(previous).get(2).all.elo, 800)
+  for (const initiallyOn of [false, true]) {
+    let match = await call({ ...singles, finalTiebreak: initiallyOn })
+    match = await call(score(match, bracket(match)[0][0], 0))
+    if (initiallyOn) {
+      assert.equal(ratings().size, 0)
+      match = await call(setRule(match, false))
+    }
+    assert.equal(match.status, 'finished')
+    assert.equal(champions(match).length, 2)
+    const rated = tournamentRatings([...previous, ...prepare(ratingSQL).all().results])
+    for (const mode of ['all', 'rapid']) {
+      assert.deepEqual(rated.get(1)[mode], { elo: 992, change: -8, games: 1 })
+      assert.deepEqual(rated.get(2)[mode], { elo: 808, change: 8, games: 23 })
+    }
+    await call(op(match, 'delete'))
+  }
+  console.log('PASS 1000 vs 800 tied final gives 992 and 808, direct or after disabling tiebreaks')
+}
 sqlite.close()

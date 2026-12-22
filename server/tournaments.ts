@@ -2,6 +2,8 @@ import { modes } from '../lib/club.ts'
 import {
   bracket,
   complete,
+  canChangeFinalTiebreak,
+  series,
   played,
   pointsEvent,
   results,
@@ -35,7 +37,18 @@ function unpack({ data, guests, ...row }: Row): Tournament {
   return { ...row, guests: !!guests, ...draw }
 }
 function pack(
-  { entrants, slots, winners, lengths, scores, records, format, pairings, roundLimit }: Draw,
+  {
+    entrants,
+    slots,
+    winners,
+    lengths,
+    scores,
+    records,
+    format,
+    finalTiebreak,
+    pairings,
+    roundLimit,
+  }: Draw,
   notation?: Archive,
   reserve?: number[][],
 ) {
@@ -47,6 +60,7 @@ function pack(
     scores,
     records,
     format,
+    finalTiebreak,
     pairings,
     roundLimit,
     notation,
@@ -138,6 +152,13 @@ export async function tournamentApi(
       'Choose a tournament format.',
     )
     draw.format = format
+    if (body.finalTiebreak !== undefined) {
+      check(
+        format === 'knockout' && typeof body.finalTiebreak === 'boolean',
+        'Only single elimination has a final tiebreak setting.',
+      )
+      draw.finalTiebreak = body.finalTiebreak
+    }
     if (body.roundLimit !== undefined) {
       const limit = body.roundLimit
       check(
@@ -236,6 +257,25 @@ export async function tournamentApi(
         'This player is not registered.',
       )
       event.entrants = event.entrants.filter((p) => p.id !== remove)
+    }
+  } else if (op === 'final-tiebreak') {
+    const rounds = bracket(event)
+    check(
+      canChangeFinalTiebreak(event, rounds),
+      'This tournament’s final tiebreak rule can no longer be changed.',
+    )
+    check(
+      typeof body.finalTiebreak === 'boolean' && body.finalTiebreak !== (event.finalTiebreak !== false),
+      'Choose a different final tiebreak rule.',
+    )
+    event.finalTiebreak = body.finalTiebreak
+    const final = rounds.at(-1)?.[0]
+    // An existing final can be waiting for its first extra game. Preserve all
+    // scores and records and close the event without inventing a game.
+    if (final && final.a && final.b && series(event, final, results(event, final)).winner === 0) {
+      event.winners[final.key] = 0
+      event.status = 'finished'
+      event.finished = Date.now()
     }
   } else if (op === 'pair') {
     const rounds = bracket(event)

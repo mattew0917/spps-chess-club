@@ -3,6 +3,7 @@ import { Check, ChevronDown, Clipboard, Download, FileUp, Microscope, Trash2 } f
 import { display, type Club } from '../lib/club'
 import {
   gameLimit,
+  isFinal,
   pointsEvent,
   maxSeries,
   points,
@@ -126,10 +127,14 @@ export function RoundSettings({
           </label>
         ))}
       </div>
-      <p className="hint">
-        {lengths.slice(0, size).some((n) => n > 1) ? 'Stop when the other player can’t catch up. ' : ''}
-        If tied, play another game until someone wins.
-      </p>
+      {(size > 1 || lengths.slice(0, size).some((n) => n > 1)) && (
+        <p className="hint">
+          {lengths.slice(0, size).some((n) => n > 1)
+            ? 'Stop when the other player can’t catch up. '
+            : ''}
+          {size > 1 && 'Before the final, tied matches continue until someone wins.'}
+        </p>
+      )}
     </fieldset>
   )
 }
@@ -282,8 +287,12 @@ function GameRecord({
       {edit ? (
         <>
           <p className="seriesHint">
-            Choose a winner or a draw.{' '}
-            {guest ? 'Games against guests are unrated.' : 'Club Elo updates when the tournament ends.'}
+            {isFinal(t, m.key) && t.finalTiebreak === false
+              ? 'A tied final gives both players first place.'
+              : 'Choose a winner or a draw.'}{' '}
+            {guest
+              ? 'Games against guests are unrated.'
+              : 'Wins, draws and losses count toward club Elo when the tournament ends.'}
           </p>
           {pair.map((id) => (
             <button
@@ -464,6 +473,11 @@ function GameRecord({
                 This changes the standings. Published pairings and games in later rounds stay in place.
               </p>
             )}
+          {isFinal(t, m.key) && changed && next.winner === 0 && (
+            <p className="seriesHint" role="status">
+              Saving this score will finish the tournament with both finalists in first place.
+            </p>
+          )}
           {t.status === 'finished' && changed && (next.winner === null || next.clear.length > 0) && (
             <p className="resultWarning">
               Reopening this tournament removes its Elo changes until all results are in again.
