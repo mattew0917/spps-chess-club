@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { photoUrl } from './api'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Trophy,
   ChartNoAxesCombined,
@@ -28,6 +29,7 @@ import {
   type Player,
   type Filter,
   type Game,
+  type TournamentGame,
   type Club,
 } from '../lib/club'
 export const shortDate = (time: number) =>
@@ -37,9 +39,29 @@ export const localTime = (time: number) =>
 export const dateTime = (time: number) => shortDate(time) + ', ' + localTime(time)
 export const isoDay = (d: Date) =>
   new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+function ProfilePhoto({ player, version, size }: { player: Player; version: string; size: number }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    let active = true
+    photoUrl(player.id, version)
+      .then((src) => {
+        if (active) setUrl(src)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [player.id, version])
+  if (!url) return <Avatar player={{ ...player, avatar: 'initials' }} size={size} />
+  return (
+    <img className="avatar" alt="" width={size} height={size} src={url} onError={() => setUrl('')} />
+  )
+}
 export function Avatar({ player: p, size = 36 }: { player: Player; size?: number }) {
   const color = ['#c4dfff', '#ffe7b4', '#ffd4ba', '#dcd2ff', '#bde9db', '#fed8ec'][p.id % 6]
-  if (p.avatar && p.avatar !== 'initials')
+  if (p.avatar === 'photo' && p.photo)
+    return <ProfilePhoto key={p.photo} player={p} version={p.photo} size={size} />
+  if (p.avatar && p.avatar !== 'initials' && p.avatar !== 'photo')
     return (
       <span
         className="avatar cg-wrap"
@@ -239,13 +261,17 @@ export function GameList({
   games,
   players,
   analyze,
+  reviewClub,
+  pending,
   profile,
   action,
   footer,
 }: {
   title?: string
-  games: Game[]
+  games: (Game | TournamentGame)[]
   players: Player[]
+  reviewClub?: (g: TournamentGame) => void
+  pending?: boolean
   analyze?: (g: Game) => void
   profile: (id: number) => void
   action?: ReactNode
@@ -267,7 +293,7 @@ export function GameList({
         <span>Date</span>
         <span />
       </div>
-      {!games.length && (
+      {!pending && !games.length && (
         <div className="empty">
           {analyze
             ? 'Completed games will appear here after a Chess.com sync.'
@@ -275,31 +301,43 @@ export function GameList({
         </div>
       )}
       {games.map((g) => {
-        const other = players.find((p) => p.handle?.toLowerCase() === g.opponent.toLowerCase())
+        const tournament = 'event' in g
+        const other = tournament
+          ? players.find((p) => p.id === g.opponent)
+          : players.find((p) => p.handle?.toLowerCase() === g.opponent.toLowerCase())
+        const name = other ? display(other) : tournament ? 'Member ' + g.opponent : g.opponent
+        const available = tournament ? !!g.white : !!g.pgn
         return (
           <div className="gameRow" key={g.game_id}>
-            {other ? (
-              <button className="person" onClick={() => profile(other.id)}>
-                <Avatar player={other} size={34} />
-                <PlayerLabel player={other} format={g.mode} />
-              </button>
-            ) : (
-              <span className="person">
-                <span className="avatar initials">
-                  <ChessKnight />
+            <div className="gameOpponent">
+              {other ? (
+                <button className="person" onClick={() => profile(other.id)}>
+                  <Avatar player={other} size={34} />
+                  <PlayerLabel player={other} format={g.mode} />
+                </button>
+              ) : (
+                <span className="person">
+                  <span className="avatar initials">
+                    <ChessKnight />
+                  </span>
+                  <span className="playerLabel">
+                    <b>{name}</b>
+                    {!tournament && g.rating && (
+                      <span className="elo">
+                        {label(g.mode)} {g.rating}
+                      </span>
+                    )}
+                  </span>
                 </span>
-                <span className="playerLabel">
-                  <b>{g.opponent}</b>
-                  {g.rating && (
-                    <span className="elo">
-                      {label(g.mode)} {g.rating}
-                    </span>
-                  )}
-                </span>
-              </span>
-            )}
+              )}
+              {tournament && (
+                <a href={'#tournaments/' + g.event}>
+                  {g.title} · Game {Number(g.ref.split('.')[1]) + 1}
+                </a>
+              )}
+            </div>
             <span className={'result ' + g.result}>{g.result}</span>
-            <span className="gameFormat" title={g.clock}>
+            <span className="gameFormat" title={tournament ? undefined : g.clock}>
               <Clock3 />
               {label(g.mode)}
             </span>
@@ -307,10 +345,14 @@ export function GameList({
             {analyze && (
               <button
                 className="analyze"
-                aria-label={'Analyze game against ' + g.opponent}
-                disabled={!g.pgn}
-                title={g.pgn ? 'Analyze game' : 'No PGN available'}
-                onClick={() => analyze(g)}
+                aria-label={
+                  available
+                    ? 'Analyze game against ' + name
+                    : 'No PGN available for game against ' + name
+                }
+                disabled={!available || pending}
+                title={available ? 'Analyze game' : 'No PGN available'}
+                onClick={() => (tournament ? reviewClub?.(g) : analyze(g))}
               >
                 <ChartNoAxesCombined />
                 <span>Analyze</span>

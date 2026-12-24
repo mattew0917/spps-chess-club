@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { PhotoPicker } from './photo'
+import { useRef, useState } from 'react'
 import { BookOpen, Check, ChevronDown } from 'lucide-react'
-import { avatars, schoolGrades, type Player } from '../lib/club'
+import { avatars, playerName, schoolGrades, type Player } from '../lib/club'
 import { openings } from '../lib/openings'
 import { Avatar } from './views'
 
@@ -47,23 +48,33 @@ export function ProfileDetails({ player }: { player: Player }) {
 
 export function ProfileEditor({
   player,
+  editingOther,
   busy,
   cancel,
   save,
 }: {
   player: Player
+  editingOther: boolean
   busy: boolean
   cancel: () => void
   save: (body: Record<string, unknown>) => void
 }) {
+  const [original] = useState(player)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [loading, onLoading] = useState(false)
   const [nickname, name] = useState(player.nickname || '')
   const [bio, describe] = useState(player.bio || '')
   const [avatar, choose] = useState(player.avatar || 'initials')
   return (
     <form
+      className="profileForm"
       onSubmit={(e) => {
         e.preventDefault()
+        if (busy || loading) return
         save({
+          previousPhoto: original.photo ?? null,
+          photo:
+            avatar === 'photo' ? canvas.current?.toDataURL('image/jpeg', 0.88).split(',')[1] : undefined,
           action: 'profile',
           owner: player.id,
           nickname,
@@ -74,24 +85,21 @@ export function ProfileEditor({
         })
       }}
     >
-      <h2 id="dialog-heading">Edit profile</h2>
+      <h2 id="dialog-heading">
+        {editingOther ? 'Edit profile for ' + playerName(original) : 'Edit profile'}
+      </h2>
       <p className="hint">
-        Only club members see these details. Use a nickname and keep personal contact information out of
-        your bio.
+        Only club members see these details. Keep personal contact information out of the bio.
       </p>
-      <label>
-        Display name
-        <input
-          value={nickname}
-          onChange={(e) => name(e.target.value)}
-          maxLength={28}
-          autoComplete="off"
-          placeholder={player.handle || (player.admin ? 'Club admin' : 'Member ' + player.id)}
-        />
-      </label>
-      <GradeField value={player.grade} />
+      <PhotoPicker
+        player={{ ...original, nickname: nickname.trim(), avatar }}
+        canvas={canvas}
+        busy={busy || loading}
+        onChange={choose}
+        onLoading={onLoading}
+      />
       <fieldset className="avatarChoices">
-        <legend>Avatar</legend>
+        <legend>{avatar === 'photo' ? 'Replace photo with an avatar' : 'Choose an avatar'}</legend>
         {avatars.map((value) => (
           <label key={value} title={value === 'initials' ? 'Initials' : value}>
             <input
@@ -100,12 +108,26 @@ export function ProfileEditor({
               value={value}
               checked={avatar === value}
               onChange={() => choose(value)}
+              disabled={busy || loading}
               aria-label={value === 'initials' ? 'Initials' : value}
             />
             <Avatar player={{ ...player, nickname: nickname.trim(), avatar: value }} size={36} />
           </label>
         ))}
       </fieldset>
+      <div className="profileFields">
+        <label>
+          Display name
+          <input
+            value={nickname}
+            onChange={(e) => name(e.target.value)}
+            maxLength={28}
+            autoComplete="off"
+            placeholder={player.handle || (player.admin ? 'Club admin' : 'Member ' + player.id)}
+          />
+        </label>
+        <GradeField value={original.grade} />
+      </div>
       <label>
         About me <small className="muted">{bio.length}/180</small>
         <textarea
@@ -119,7 +141,7 @@ export function ProfileEditor({
       <label>
         Favorite opening
         <span className="with-select">
-          <select name="favorite" defaultValue={player.favorite || ''}>
+          <select name="favorite" defaultValue={original.favorite || ''}>
             <option value="">No favorite selected</option>
             {choices.map((o) => (
               <option key={o.id} value={o.id}>
@@ -134,9 +156,9 @@ export function ProfileEditor({
         <button type="button" className="outline" onClick={cancel} disabled={busy}>
           Cancel
         </button>
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || loading}>
           <Check />
-          {busy ? 'Saving…' : 'Save changes'}
+          {busy ? 'Saving…' : loading ? 'Preparing photo…' : 'Save changes'}
         </button>
       </div>
     </form>

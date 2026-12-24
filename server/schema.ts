@@ -90,6 +90,12 @@ CREATE TABLE IF NOT EXISTS profiles (
  favorite TEXT NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE IF NOT EXISTS profile_photos (
+ player INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+ version TEXT NOT NULL,
+ jpeg TEXT NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS feedback (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  author INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,

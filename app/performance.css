@@ -1,0 +1,447 @@
+/* The same record fits a full profile and the narrower guest column. */
+.performance {
+  container-type: inline-size;
+  min-width: 0;
+}
+.performance .tabbar {
+  padding: 0;
+  gap: clamp(10px, 4cqi, 32px);
+}
+.performance .tabbar button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 4px;
+  min-height: 46px;
+}
+.performance .tabbar button.selected {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.recordNote {
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 18px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  margin: 14px 0 18px;
+}
+.scorePanel {
+  display: grid;
+  grid-template-columns: minmax(278px, 28%) minmax(0, 1fr);
+}
+.overall {
+  padding: var(--pad);
+  border-right: 1px solid var(--line);
+}
+.overall p {
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin-top: 9px;
+}
+.overall p b {
+  color: var(--ink);
+}
+.resultBar {
+  display: flex;
+  gap: 2px;
+  border-radius: 4px;
+  overflow: hidden;
+  height: 12px;
+  margin: 21px 0 14px;
+}
+.overall .wins {
+  background: #19835f;
+}
+.overall .draws {
+  background: #91a2b9;
+}
+.overall .losses {
+  background: #d4565e;
+}
+.overall dl {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.overall dl div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+}
+.overall dt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.overall dt i {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.overall dd {
+  font-weight: 675;
+  margin: 0;
+}
+.overall dl .winRate {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 13px;
+}
+.overall .winRate dd {
+  font-size: 1.125rem;
+  color: var(--navy);
+}
+.opponents {
+  padding-bottom: 8px;
+  min-width: 0;
+}
+.opponents .panelTop {
+  padding-top: 20px;
+  padding-bottom: 14px;
+  flex-wrap: wrap;
+}
+.opponents label {
+  display: block;
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.opponents label svg {
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  color: var(--muted);
+  width: 17px;
+  height: 17px;
+  pointer-events: none;
+}
+.opponents input {
+  height: 39px;
+  font-size: 0.9rem;
+  padding: 6px 10px 6px 35px;
+  width: 205px;
+  max-width: 100%;
+}
+.opponents input::placeholder {
+  color: var(--muted);
+}
+.opponentRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12% repeat(3, 7%) 12% 18px;
+  gap: 5px;
+  align-items: center;
+  text-align: center;
+  padding: 0 var(--pad);
+}
+.opponentRow.tableHead {
+  padding-bottom: 9px;
+  font-size: 0.84375rem;
+}
+.opponentRow > :first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button.opponentRow {
+  border-top: 1px solid #e9eef5;
+  min-height: 55px;
+  font-size: 0.94rem;
+}
+button.opponentRow:hover,
+button.opponentRow.chosen {
+  background: #eff5ff;
+}
+button.opponentRow:focus-visible {
+  outline-offset: -3px;
+}
+.opponentRow .person > b {
+  white-space: normal;
+}
+.opponentRow > svg {
+  color: var(--muted);
+  width: 16px;
+}
+.recordHistory {
+  margin-top: 22px;
+  scroll-margin-top: 95px;
+}
+.recordHistory:focus {
+  outline: none;
+}
+.recordHistory .panelTop {
+  flex-wrap: wrap;
+}
+.recordHistory .panelTop h2 {
+  min-width: 0;
+}
+.gameOpponent {
+  min-width: 0;
+}
+.gameOpponent .person {
+  max-width: 100%;
+}
+.gameOpponent > a {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--blue);
+  font-size: 0.81rem;
+  margin: 0 0 8px 45px;
+}
+.gameOpponent > a:hover {
+  text-decoration: underline;
+}
+.gameOpponent:has(a) {
+  padding-top: 5px;
+}
+.gameOpponent:has(a) .playerLabel {
+  flex-direction: row;
+  align-items: baseline;
+}
+@container (max-width:855px) {
+  .scorePanel {
+    display: block;
+  }
+  .overall {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding-block: 20px 16px;
+  }
+  .overall dl {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .overall dl div {
+    gap: 8px;
+  }
+  .overall dl .winRate {
+    border: none;
+    padding: 5px 0;
+    margin: 0;
+  }
+  .overall .winRate dd {
+    font-size: inherit;
+  }
+  .resultBar {
+    margin: 15px 0 8px;
+  }
+}
+@container (max-width:580px) {
+  .performance .tabbar button {
+    font-size: 0.93rem;
+    gap: 6px;
+    padding-inline: 0;
+  }
+  .opponentRow {
+    gap: 3px;
+    grid-template-columns: minmax(0, 1fr) 44px repeat(3, 7%) 48px 14px;
+  }
+  button.opponentRow,
+  .opponentRow.tableHead {
+    font-size: 0.84rem;
+  }
+  .opponentRow .playerLabel {
+    flex-direction: column;
+    align-items: start;
+  }
+  .opponentRow .person {
+    gap: 7px;
+  }
+  .opponents input {
+    width: 100%;
+    font-size: 1rem;
+  }
+  .opponents label {
+    width: 100%;
+  }
+  .overall dl div {
+    flex-direction: column;
+    align-items: start;
+    gap: 2px;
+  }
+  .overall dt {
+    font-size: 0.85rem;
+    gap: 5px;
+    color: var(--muted);
+  }
+  .overall dt i {
+    width: 8px;
+    height: 8px;
+  }
+  .recordNote {
+    font-size: 0.85rem;
+  }
+  .gameOpponent > a {
+    margin-left: 0;
+  }
+}
+@container (max-width:415px) {
+  .opponentRow .avatar {
+    display: none;
+  }
+  .opponentRow .elo {
+    white-space: normal;
+    font-size: 0.75rem;
+  }
+  .performance .tabbar {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .performance .tabbar svg {
+    width: 16px;
+  }
+  .opponentRow {
+    padding-inline: 12px;
+  }
+}
+@container (max-width:330px) {
+  .performance .tabbar svg,
+  .opponentRow > svg {
+    display: none;
+  }
+  .opponentRow {
+    grid-template-columns: minmax(0, 1fr) 42px repeat(3, 7%) 42px;
+  }
+  .overall dl {
+    gap: 5px;
+  }
+  .overall dt {
+    font-size: 0.79rem;
+  }
+}
+
+/* Profile editor */
+.photoPicker {
+  margin: 17px 0;
+}
+.photoTools {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+}
+.photoTools input[hidden] {
+  display: none;
+}
+.photoTools canvas {
+  width: 115px;
+  height: 115px;
+  touch-action: none;
+  cursor: grab;
+  border-radius: 50%;
+  background: var(--sky);
+  flex-shrink: 0;
+}
+.photoTools canvas:active {
+  cursor: grabbing;
+}
+.photoButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-bottom: 3px;
+}
+.photoButtons .outline {
+  padding: 0 14px;
+  min-height: 40px;
+}
+.photoTools div > span,
+.photoTools label span {
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-weight: 450;
+}
+.photoTools label {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+}
+.photoTools label input {
+  margin: 0;
+  padding: 0;
+  accent-color: var(--blue);
+  height: 22px;
+}
+.profileFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 38%);
+  gap: 12px;
+}
+.profileFields label {
+  margin-bottom: 0;
+}
+.profileFields select {
+  padding-right: 23px;
+}
+.rosterProfile {
+  color: var(--blue);
+}
+.rosterProfile:hover b {
+  text-decoration: underline;
+}
+@media (max-width: 450px) {
+  .profileForm .avatarChoices {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+    width: 100%;
+  }
+  .profileForm .avatarChoices label {
+    padding: 2px;
+    justify-content: center;
+  }
+  .profileForm .avatarChoices .avatar {
+    width: min(36px, 7.8vw) !important;
+    height: min(36px, 7.8vw) !important;
+  }
+  .profileForm .formActions {
+    gap: 7px;
+  }
+  .profileForm .formActions button {
+    padding-inline: 10px;
+  }
+  .profileFields {
+    grid-template-columns: minmax(0, 1fr) 135px;
+    gap: 8px;
+  }
+  .photoTools {
+    gap: 10px;
+  }
+  .photoTools canvas {
+    width: 98px;
+    height: 98px;
+  }
+  .photoTools div > span {
+    line-height: 1.35;
+    display: block;
+  }
+}
+@media (max-height: 890px), (max-width: 510px) {
+  .profileForm .formActions {
+    position: sticky;
+    bottom: 0;
+    padding: 10px 0;
+    background: white;
+    border-top: 1px solid var(--line);
+    z-index: 1;
+  }
+  .dialogBody:has(.profileForm) {
+    padding-bottom: 4px;
+  }
+  dialog:has(.profileForm) {
+    scroll-padding-bottom: 70px;
+  }
+}
+@media (max-width: 360px) {
+  .profileFields {
+    grid-template-columns: 1fr;
+  }
+  .profileFields label + label {
+    margin-top: 0;
+  }
+}

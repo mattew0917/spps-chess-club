@@ -14,17 +14,9 @@ import {
   ShieldCheck,
   Clock3,
 } from 'lucide-react'
-import {
-  type Club,
-  type Game,
-  type Filter,
-  type RosterRecord,
-  standings,
-  modes,
-  label,
-  display,
-} from '../lib/club'
-import { Avatar, Ranking, GameList, PlayerLabel, shortDate, dateTime } from './views'
+import { type Club, type Filter, type RosterRecord, standings, modes, label, display } from '../lib/club'
+import { Performance } from './performance'
+import { Avatar, Ranking, PlayerLabel, shortDate, dateTime } from './views'
 import { ClubHeader } from './navigation'
 import { GradeField } from './profile'
 
@@ -45,32 +37,10 @@ export function GuestPortal({
   const area = route.split('/')[0]
   const [filter, filterBy] = useState<Filter>('all'),
     [selected, show] = useState<number>()
-  const [games, list] = useState<Game[]>([]),
-    [error, warn] = useState(''),
+  const [error, warn] = useState(''),
     [busy, wait] = useState(false)
-  const [loading, fetching] = useState(false)
   const member = club.players.find((p) => p.id === selected)
   const rank = standings(club.players).find((r) => r.p.id === selected)
-  useEffect(() => {
-    let valid = true
-    warn('')
-    list([])
-    if (!selected) return
-    fetching(true)
-    api(undefined, '?player=' + selected)
-      .then((data) => {
-        if (valid) list(data.games)
-      })
-      .catch((err) => {
-        if (valid) warn(err.message)
-      })
-      .finally(() => {
-        if (valid) fetching(false)
-      })
-    return () => {
-      valid = false
-    }
-  }, [selected, club.revision])
   useEffect(() => {
     if (area !== 'dashboard') show(undefined)
     if (area === 'join') document.querySelector<HTMLInputElement>('.joinPanel input[name=code]')?.focus()
@@ -150,18 +120,7 @@ export function GuestPortal({
                           ))}
                       </div>
                     </div>
-                    {loading ? (
-                      <div className="empty" role="status">
-                        Loading games…
-                      </div>
-                    ) : (
-                      <GameList
-                        title="Recent club games"
-                        players={club.players}
-                        games={games}
-                        profile={show}
-                      />
-                    )}
+                    <Performance key={member.id} club={club} player={member} profile={show} />
                   </>
                 ) : (
                   <Ranking
@@ -256,7 +215,7 @@ export function Management({
         role === 'admin'
           ? 'Make ' +
             name +
-            ' an admin? They can manage tournaments, assignments, invitations, regular members and About Us. Only you can change roles, read feedback or manage email.'
+            ' an admin? They can edit profiles and manage tournaments, assignments, invitations, regular members and About Us. Only you can change roles, read feedback or manage email.'
           : 'Remove admin access for ' +
             name +
             '? They will keep their membership, games and tournament results.',
@@ -318,7 +277,17 @@ export function Management({
             return (
               <div className="rosterRow" key={row.id}>
                 <div>
-                  {member ? <PlayerLabel player={member} /> : <b>{row.handle || 'Member ' + row.id}</b>}
+                  {member ? (
+                    <a
+                      className="rosterProfile"
+                      href={'#profile/' + member.id}
+                      title="View and edit profile"
+                    >
+                      <PlayerLabel player={member} />
+                    </a>
+                  ) : (
+                    <b>{row.handle || 'Member ' + row.id}</b>
+                  )}
                   <small>
                     Member #{row.id}
                     {row.membership === 'suspended'

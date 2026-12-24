@@ -9,6 +9,7 @@ import {
   type Game,
   type Task,
 } from '../lib/club.ts'
+import { history, profileJpeg, profileHistory } from './profiles.ts'
 import { ratingSQL, tournamentRatings } from './elo.ts'
 import { tournamentApi, readNotation } from './tournaments.ts'
 import { openings } from '../lib/openings.ts'
@@ -43,28 +44,15 @@ async function revision(db: D1Database) {
     .prepare('SELECT revision FROM club_version WHERE id=1')
     .first<{ revision: number }>())!.revision
 }
-const matches = `JOIN players p ON g.owner=p.id AND p.handle=g.handle
-JOIN players o ON o.handle=g.opponent COLLATE NOCASE AND p.id<>o.id
-WHERE p.membership='active' AND o.membership='active'
- AND g.ended >= p.joined AND g.ended >= o.joined`
 const progressSQL = `SELECT a.id,g.owner,COUNT(*) AS n FROM assignments a JOIN games g ON
  g.ended BETWEEN a.start AND a.due AND (a.mode='all' OR a.mode=g.mode)
  JOIN players p ON p.id=g.owner AND g.handle=p.handle AND g.ended >= p.joined AND p.membership='active' GROUP BY a.id,g.owner`
-const historySQL = `SELECT g.game_id,g.pgn,g.opponent,g.rating,g.color,g.clock,g.mode,g.result,g.ended,
-CASE WHEN o.id IS NOT NULL AND g.ended>=o.joined AND g.ended>=p.joined THEN 1 ELSE 0 END AS club
-FROM games g JOIN players p ON p.id=g.owner AND p.handle=g.handle
-LEFT JOIN players o ON g.opponent=o.handle COLLATE NOCASE AND p.id<>o.id AND o.membership='active'
-WHERE p.membership='active' AND g.owner=? ORDER BY g.ended DESC,g.game_id LIMIT 21 OFFSET ?`
 function remaining(p: Stored) {
   const imported: string[] = JSON.parse(p.imported)
   return (JSON.parse(p.months) as string[]).filter((m) => !imported.includes(m))
 }
 const playerFields =
   'id,admin,handle,rapid,blitz,bullet,daily,joined,synced,months,imported,nickname,membership'
-async function history(db: D1Database, id: number, offset: number) {
-  const games = (await db.prepare(historySQL).bind(id, offset).all<Game>()).results
-  return { games: games.slice(0, 20), more: games.length > 20 }
-}
 const aboutSQL = 'SELECT version,title,intro,body FROM club_about WHERE id=1'
 function aboutPage(rows: Record<string, unknown>[]) {
   return rows[0]?.version ? (rows[0] as AboutPage) : defaultAbout
@@ -80,7 +68,7 @@ async function snapshot(db: D1Database, self: number, isAdmin: boolean, owner = 
     db.prepare(
       'SELECT ' +
         playerFields +
-        ',bio,avatar,favorite,grade,' +
+        ',bio,avatar,favorite,grade,(SELECT version FROM profile_photos WHERE player=players.id) AS photo,' +
         delegatedSQL +
         " AS delegated FROM players LEFT JOIN profiles ON profiles.player=players.id LEFT JOIN grades ON grades.player=players.id WHERE membership='active'",
     ),
@@ -349,6 +337,19 @@ export async function clubApi(
         })
       }
     }
+    if (!post && url.searchParams.has('photo')) {
+      if (guest) return reply({ error: 'Only club members can see profile photos.' }, 403)
+      const id = Number(url.searchParams.get('photo'))
+      ensure(Number.isSafeInteger(id) && id > 0, 'Choose a club member.')
+      const result = await db
+        .prepare(
+          `SELECT jpeg FROM profile_photos JOIN players ON players.id=player
+        WHERE player=? AND version=? AND membership='active'`,
+        )
+        .bind(id, url.searchParams.get('version') || '')
+        .first()
+      return result ? reply(result) : reply({ error: 'Photo unavailable.' }, 404)
+    }
     if ((!post && url.searchParams.has('tournaments')) || (post && b.action === 'tournament')) {
       if (!post && url.searchParams.has('record'))
         return await readNotation(db, isAdmin, url.searchParams)
@@ -360,19 +361,8 @@ export async function clubApi(
     }
     if (!current || current.membership !== 'active') {
       if (!post) {
-        if (url.searchParams.has('player')) {
-          const owner = Number(url.searchParams.get('player'))
-          ensure(Number.isSafeInteger(owner) && owner > 0, 'Invalid club profile.')
-          const games = (
-            await db
-              .prepare(
-                `SELECT g.game_id,g.opponent,g.mode,g.result,g.ended,g.color,g.clock,1 AS club FROM games g ${matches} AND g.owner=? ORDER BY g.ended DESC LIMIT 10`,
-              )
-              .bind(owner)
-              .all()
-          ).results
-          return reply({ games, more: false })
-        }
+        if (url.searchParams.has('player'))
+          return reply(await profileHistory(db, url.searchParams, true))
         return reply(await guestView(db))
       }
       if (b.action !== 'join')
@@ -415,15 +405,8 @@ export async function clubApi(
         await feedbackInbox(db, mail, Number(url.searchParams.get('before') || Number.MAX_SAFE_INTEGER)),
       )
     }
-    if (!post && url.searchParams.has('player')) {
-      const owner = Number(url.searchParams.get('player')),
-        offset = Number(url.searchParams.get('offset') || 0)
-      ensure(
-        Number.isSafeInteger(owner) && Number.isSafeInteger(offset) && offset >= 0,
-        'Invalid history request.',
-      )
-      return reply(await history(db, owner, offset))
-    }
+    if (!post && url.searchParams.has('player'))
+      return reply(await profileHistory(db, url.searchParams, false))
     let code: string | undefined
     if (post) {
       if (b.action === 'test-email') {
@@ -441,7 +424,21 @@ export async function clubApi(
         return reply(await retryEmail(db, mail, b.id))
       }
       if (b.action === 'profile') {
-        ensure(b.owner === undefined || b.owner === p.id, 'You can only edit your own profile.')
+        const target = b.owner === undefined ? p.id : b.owner
+        ensure(
+          Number.isSafeInteger(target) && target > 0 && (target === p.id || isAdmin),
+          'You can only edit your own profile.',
+        )
+        const existing = await db
+          .prepare(
+            `SELECT version FROM players LEFT JOIN profile_photos ON player=players.id
+          WHERE id=? AND membership='active'`,
+          )
+          .bind(target)
+          .first<{ version: string | null }>()
+        ensure(existing, 'Choose an active club member.')
+        if (b.previousPhoto !== undefined && b.previousPhoto !== existing.version)
+          return reply({ error: 'The profile photo changed. Reopen this profile before saving.' }, 409)
         const { nickname, bio, avatar, favorite } = b
         ensure(
           typeof nickname === 'string' &&
@@ -450,19 +447,35 @@ export async function clubApi(
           'Choose a display name of up to 28 characters.',
         )
         ensure(typeof bio === 'string' && bio.length <= 180, 'Keep your bio to 180 characters or fewer.')
-        ensure(avatars.includes(avatar), 'Choose an avatar.')
+        const jpeg = b.photo === undefined ? undefined : profileJpeg(b.photo)
+        ensure(
+          avatar === 'photo' ? jpeg || existing.version : !jpeg && avatars.includes(avatar),
+          'Choose an avatar or upload a photo.',
+        )
         ensure(
           favorite === '' || openings.some((o) => o.id === favorite),
           'Choose a favorite opening from the list.',
         )
         await db.batch([
-          saveGrade(db, p.id, b.grade),
-          db.prepare('UPDATE players SET nickname=? WHERE id=?').bind(nickname.trim() || null, p.id),
+          saveGrade(db, target, b.grade),
+          db.prepare('UPDATE players SET nickname=? WHERE id=?').bind(nickname.trim() || null, target),
           db
             .prepare(
               'INSERT INTO profiles(player,bio,avatar,favorite) VALUES(?,?,?,?) ON CONFLICT(player) DO UPDATE SET bio=excluded.bio,avatar=excluded.avatar,favorite=excluded.favorite',
             )
-            .bind(p.id, bio.trim(), avatar, favorite),
+            .bind(target, bio.trim(), avatar, favorite),
+          ...(avatar !== 'photo'
+            ? [db.prepare('DELETE FROM profile_photos WHERE player=?').bind(target)]
+            : jpeg
+              ? [
+                  db
+                    .prepare(
+                      `INSERT INTO profile_photos(player,version,jpeg) VALUES(?,?,?)
+              ON CONFLICT(player) DO UPDATE SET version=excluded.version,jpeg=excluded.jpeg`,
+                    )
+                    .bind(target, crypto.randomUUID(), jpeg),
+                ]
+              : []),
         ])
       } else if (b.action === 'connect' || b.action === 'sync' || b.action === 'older') {
         const target =

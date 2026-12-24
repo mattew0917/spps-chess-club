@@ -12,7 +12,7 @@ import {
 import { start, pairSwiss } from '../server/swiss.ts'
 import { schema } from '../server/schema.ts'
 import { tournamentApi, readNotation } from '../server/tournaments.ts'
-import { ratingSQL, tournamentRatings } from '../server/elo.ts'
+import { clubGames, ratingSQL, tournamentRatings } from '../server/elo.ts'
 
 function fixture(format, n, roundLimit) {
   const draw = {
@@ -237,6 +237,11 @@ for (const format of ['round-robin', 'swiss']) {
   assert.equal(ratings().size, 2)
   for (const record of ratings().values())
     assert.deepEqual(record.all, { games: 1, elo: 1000, change: 0 })
+  const archived = prepare(ratingSQL).all().results
+  const games = clubGames(archived, 1)
+  assert.equal(games.length, 1)
+  assert.equal(games[0].opponent, 2)
+  assert.equal(games[0].result, 'Draw')
   assert.equal(champions(t).length, 3)
   await call(op(t, 'delete'))
 }

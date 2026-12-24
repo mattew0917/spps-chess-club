@@ -17,6 +17,7 @@ export type Player = {
   grade?: number | null
   bio?: string | null
   avatar?: string | null
+  photo?: string | null
   favorite?: string | null
   older: boolean
   joined?: number
@@ -32,6 +33,25 @@ export type Game = {
   ended: number
   pgn: string
   club?: number
+}
+export type TournamentGame = Pick<Game, 'game_id' | 'mode' | 'result' | 'ended'> & {
+  opponent: number
+  event: number
+  title: string
+  version: number
+  ref: string
+  white?: number
+}
+export type Opponent = {
+  opponent: string | number
+  wins: number
+  draws: number
+  losses: number
+}
+export type MatchPage = {
+  games: (TournamentGame | Game)[]
+  more: boolean
+  opponents?: Opponent[]
 }
 export type Task = {
   id: number

@@ -6,7 +6,7 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 
 | Action | Guest | Member | Admin |
 | --- | --- | --- | --- |
-| View club standings, player handles, ratings and the last ten club results per player | Yes | Yes | Yes |
+| View standings, handles, tournament records and the last ten Chess.com games between members | Yes | Yes | Yes |
 | Browse openings, replay variations and use the Stockfish analysis board | Yes | Yes | Yes |
 | Compare Maia predictions and play unrated practice games | Yes | Yes | Yes |
 | View About Us | Yes | Yes | Yes |
@@ -16,7 +16,8 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 | Enter a tournament during open signups | If enabled | Yes | Yes |
 | Create tournaments, manage signups, pair rounds and change results | — | — | Yes |
 | Delete a completed or cancelled tournament from History | — | — | Yes |
-| Edit your own profile and read members’ bios | — | Yes | Yes |
+| Edit your own profile and see member photos and bios | — | Yes | Yes |
+| Edit another active member’s profile and photo | — | — | Yes |
 | Submit feedback | — | Yes | Yes |
 | Read feedback, retry email and access email controls | — | — | Owner only |
 | Grant or remove admin access | — | — | Owner only |
@@ -138,7 +139,13 @@ Members and the admin choose a grade from 9 to 12. Anyone who previously selecte
 
 An open tab checks for club changes about every 15 seconds while visible and when you return. Changes to player information and tournaments appear without reloading a study board. Chess.com data still comes from the usual sync. The Worker creates the new D1 tables and triggers automatically on the existing database.
 
-Open the avatar menu, then **My profile → Edit profile**. The optional display name, about text, chess avatar and favorite opening are visible to active members. Clearing the display name restores the Chess.com username or member label. Edits leave results and permissions unchanged.
+Open the avatar menu, then **My profile → Edit profile**. Select **Upload photo** and choose a JPG, PNG or WebP up to 10 MB. Zoom and drag the preview (or use the arrow keys), then choose **Save changes**. The browser sends only a square 256-pixel JPEG. The Worker strips metadata and stores the cropped photo in D1. Choosing **Remove** or a built-in avatar and saving deletes the stored photo. Only active members see photos, display names, bios and favorite openings. Clearing the display name restores the Chess.com username or member label.
+
+Admins can select an active player's name in **Administration → Members** or on the leaderboard, then choose **Edit profile**. This editor changes the member’s profile, including their grade and photo. It leaves sign-in credentials, Chess.com connections, ratings and roles unchanged.
+
+Each profile has two records. **Club matches** shows every rated game in completed tournaments, including draws and tiebreak games. Dates refer to the tournament finish. **Chess.com games** summarizes all imported games, including friendlies. These views use separate sources. A tournament played on Chess.com can appear in both, but only the tournament result affects club Elo. Select **Import older games** to sync another available month. Guests see only the ten most recent Chess.com games between members after both players linked their accounts.
+
+Search for an opponent in **Head-to-head** and select their row to filter game history. Win rate is wins divided by all games, including draws. Choose **All opponents** to clear the filter. Tournament games link to the event, and members can open the analysis board when a PGN is available.
 
 Choose **Openings** to browse 24 guides. Each guide stops at the defining position of the opening. Choose **Browse** under its board for named continuations. Search for an opening, variation, ECO code or sequence such as **1. e4 c5**. Select a move to replay it, use the arrow keys with the board focused, or flip the board. For a variation, the notes describe the parent opening. Guests and members can select **Analyze position** to continue from the displayed move with Stockfish.
 

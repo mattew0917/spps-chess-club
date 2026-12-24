@@ -158,8 +158,68 @@ for (const key of ['nickname', 'grade', 'bio', 'avatar', 'favorite']) assert.ok(
 identity = 'admin'
 assert.equal((await call()).players.find((p) => p.id === member.self).bio, profile.bio)
 identity = 'member'
+// Solid navy, 256 x 256 baseline JPEG. Add an application marker to test metadata removal.
+const sampleJpeg =
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAEAAQADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAQH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AmgBpKQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k='
+const raw = atob(sampleJpeg)
+const photo = btoa(raw.slice(0, 2) + '\xff\xe1\x00\x09private' + raw.slice(2))
+const upload = { ...profile, photo, avatar: 'photo' }
+const photoPath = (version) => '?photo=' + member.self + '&version=' + version
+await call({ ...upload, owner: owner.self }, 400)
+await call({ ...upload, photo: undefined }, 400)
+for (const bad of [
+  null,
+  'data:image/jpeg;base64,abc',
+  btoa('<svg/>'),
+  btoa(raw.slice(0, -3)),
+  btoa(raw + 'extra'),
+  btoa(raw.replace('\xff\xc0\x00\x11\x08\x01', '\xff\xc0\x00\x11\x08\x03')),
+  'A'.repeat(131076),
+])
+  await call({ ...upload, photo: bad }, 400)
+const uploaded = await call(upload)
+const portrait = uploaded.players.find((p) => p.id === member.self)
+assert.equal(portrait.avatar, 'photo')
+assert.ok(portrait.photo)
+assert.ok(!JSON.stringify(uploaded).includes(photo))
+const savedImage = await call(null, 200, photoPath(portrait.photo))
+assert.ok(atob(savedImage.jpeg).startsWith('\xff\xd8\xff\xdb'))
+assert.ok(!atob(savedImage.jpeg).includes('private'))
+await call({ ...upload, photo: undefined, previousPhoto: portrait.photo, bio: 'new bio' })
+assert.deepEqual(await call(null, 200, photoPath(portrait.photo)), savedImage)
+identity = 'visitor'
+await call(null, 403, photoPath(portrait.photo))
+await call(upload, 403)
+assert.ok(!JSON.stringify(await call()).includes(portrait.photo))
+identity = 'admin'
+await call({ ...upload, owner: 99999 }, 400)
+const managed = await call({
+  ...upload,
+  owner: member.self,
+  previousPhoto: portrait.photo,
+  nickname: 'Edited by admin',
+  grade: 11,
+  admin: 1,
+  handle: 'other',
+})
+const changed = managed.players.find((p) => p.id === member.self)
+assert.notEqual(changed.photo, portrait.photo)
+assert.equal(changed.nickname, 'Edited by admin')
+assert.equal(changed.grade, 11)
+assert.equal(changed.admin, 0)
+assert.equal(changed.handle, 'two')
+assert.equal(managed.players.find((p) => p.id === owner.self).nickname, null)
+await call(null, 404, photoPath(portrait.photo))
+identity = 'member'
+await call({ ...profile, previousPhoto: portrait.photo }, 409)
+await call(null, 200, photoPath(changed.photo))
 const reset = await call({ ...profile, nickname: ' ', bio: '', avatar: 'initials', favorite: '' })
 assert.equal(reset.players.find((p) => p.id === member.self).nickname, null)
+await call(null, 404, photoPath(changed.photo))
+assert.equal(query('SELECT COUNT(*) as n FROM profile_photos').first().n, 0)
+console.log(
+  'PASS private member photos, metadata stripping, invalid images, admin edits, replacement, preservation and deletion',
+)
 console.log(
   'PASS profile edits, field validation, clearing, guest privacy, membership and score protection',
 )
@@ -418,11 +478,27 @@ console.log('PASS member semifinal counts only after a guest final and is revers
       [986, 5],
     ],
   )
+  const record = (who) => call(null, 200, '?player=' + who + '&source=club')
+  assert.deepEqual((await record(a)).opponents, [{ opponent: b, wins: 2, draws: 2, losses: 1 }])
+  assert.deepEqual((await record(b)).opponents, [{ opponent: a, wins: 1, draws: 2, losses: 2 }])
+  const page = await record(b)
+  assert.equal(page.games.length, 5)
+  assert.equal(page.games[1].ref, '0-0.3')
+  assert.equal(page.games[1].white, b)
+  assert.equal(page.games[1].result, 'Draw')
+  assert.equal(page.games[1].event, t.id)
+  assert.equal(page.games[1].version, t.version)
+  assert.doesNotMatch(JSON.stringify(page), /private|Nf3|pgn/i)
   await score(1, a)
+  assert.deepEqual((await record(b)).opponents, [{ opponent: a, wins: 0, draws: 0, losses: 2 }])
   assert.deepEqual(t.scores['0-0'], [a, a])
   await getRecord(3, 400)
   await call(tour('delete', t))
   await getRecord(0, 400)
+  assert.deepEqual((await record(a)).opponents, [])
+  console.log(
+    'PASS member profiles count individual games, draws, PGN links, corrections and tournament deletion',
+  )
   assert.ok((await call()).players.every((p) => !p.ratings.all))
   console.log(
     'PASS best-of scoring, per-round rules, draws and tiebreaks, each game rated, admin PGN uploads, history privacy, downstream cleanup',
@@ -607,6 +683,17 @@ identity = 'member'
 const elevated = await call(null, 200, '?since=' + priorRole.revision)
 assert.equal(elevated.players.find((p) => p.id === member.self).admin, 1)
 assert.equal(elevated.owner, false)
+const delegated = await call({ ...upload, owner: owner.self, grade: 11, nickname: 'Club owner' })
+assert.equal(delegated.players.find((p) => p.id === owner.self).avatar, 'photo')
+await call({
+  ...profile,
+  owner: owner.self,
+  grade: 11,
+  nickname: '',
+  bio: '',
+  favorite: '',
+  avatar: 'initials',
+})
 assert.equal(elevated.management.find((row) => row.id === owner.self).role, 'owner')
 assert.equal((await call()).players.find((p) => p.id === owner.self).admin, 1)
 await call({ ...grant, id: owner.self, role: 'member' }, 403)
@@ -797,13 +884,46 @@ for (let i = 0; i < 2; i++) {
   assert.equal(result.games.length, 5)
 }
 assert.equal((await call(null, 200, '?player=' + member.self)).games.length, 4)
+const chessPath = '?source=chesscom&player=' + owner.self
+const clubPath = '?source=club&player=' + owner.self
+const officialPage = await call(null, 200, clubPath)
+assert.deepEqual(officialPage.opponents, [{ opponent: member.self, wins: 1, draws: 0, losses: 0 }])
+assert.equal(officialPage.games.length, 1)
+assert.equal((await call(null, 200, clubPath + '&against=9999')).games.length, 0)
+const onlinePage = await call(null, 200, chessPath)
+assert.equal(onlinePage.opponents.length, 2)
+assert.deepEqual(onlinePage.opponents.find((r) => r.opponent.toLowerCase() === 'two').wins, 2)
+assert.equal((await call(null, 200, chessPath + '&against=TWO')).games.length, 4)
+for (const arg of ['&offset=-1', '&offset=1.2', '&against=']) await call(null, 400, chessPath + arg)
+await call(null, 400, '?player=2&source=other')
+sqlite.exec('SAVEPOINT many_games')
+for (let i = 0; i < 28; i++)
+  query(
+    `INSERT INTO games SELECT owner,handle,?,pgn,opponent,color,mode,clock,rating,result,ended FROM games WHERE owner=? AND game_id='one-wins'`,
+  )
+    .bind('copy' + i, owner.self)
+    .run()
+const many = await call(null, 200, chessPath)
+assert.equal(many.games.length, 20)
+assert.equal(many.more, true)
+assert.equal(many.opponents.find((r) => r.opponent.toLowerCase() === 'two').wins, 30)
+assert.equal((await call(null, 200, chessPath + '&offset=20&against=two')).games.length, 12)
 identity = 'visitor'
+assert.equal((await call(null, 200, chessPath)).games.length, 10)
+assert.deepEqual((await call(null, 200, chessPath + '&against=visitor')).games, [])
+assert.deepEqual((await call(null, 200, chessPath + '&offset=10')).games, [])
+sqlite.exec('ROLLBACK TO many_games; RELEASE many_games')
+assert.deepEqual((await call(null, 200, clubPath)).opponents, officialPage.opponents)
+console.log(
+  'PASS separate tournament and synced records, case-insensitive opponent totals, pagination and guest limits',
+)
 const visible = await call(null, 200, '?player=' + owner.self)
 assert.equal(visible.games.length, 3)
 assert.ok(visible.games.every((g) => g.club === 1 && !('pgn' in g) && g.opponent !== 'visitor'))
 identity = 'admin'
 await call({ action: 'membership', decision: 'suspend', id: member.self })
 await call(grant, 400)
+await call({ ...upload, owner: member.self }, 400)
 identity = 'member'
 await call(null, 403)
 await call(profile, 403)

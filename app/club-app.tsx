@@ -27,9 +27,10 @@ import {
   type Club,
   type Filter,
   type Game,
-  type Player,
   type Task,
 } from '../lib/club'
+import { request } from './api'
+import { Performance } from './performance'
 import { getAuth, signOut } from 'firebase/auth'
 import { GuestPortal, Management } from './membership'
 import { LogOut, ShieldCheck } from 'lucide-react'
@@ -70,31 +71,6 @@ type RequestData = Record<string, unknown>
 function api(body?: RequestData, path = '') {
   return request<Club>(body, path)
 }
-async function request<T>(body?: RequestData, path = '') {
-  const token = await getAuth().currentUser?.getIdToken()
-  if (!token) throw Error('Sign in to view the club.')
-  const authHeaders = { Authorization: 'Bearer ' + token }
-  const res = await fetch(
-    '/api/club' + path,
-    body
-      ? {
-          method: 'POST',
-          headers: { ...authHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        }
-      : { cache: 'no-store', headers: authHeaders },
-  )
-  if (res.status === 401) throw Error('Sign in to view the club.')
-  if (!res.headers.get('content-type')?.includes('application/json'))
-    throw Error('The club server is unavailable. Please try again.')
-  const payload = (await res.json()) as T & { error?: string }
-  if (!res.ok)
-    throw Object.assign(Error(payload.error || 'The request could not be completed.'), {
-      status: res.status,
-    })
-  return payload
-}
-const blankHistory = { games: [] as Game[], more: false }
 export default function ClubApp() {
   const [data, set] = useState<Club | null>(null)
   const refreshRatings = useRef<() => void>(() => {})
@@ -106,10 +82,6 @@ export default function ClubApp() {
     [busy, work] = useState(false),
     [status, notify] = useState('')
   const [format, setFormat] = useState<Filter>('all')
-  const [onlyClub, only] = useState(false),
-    [history, records] = useState(blankHistory),
-    [historyError, hError] = useState(''),
-    [loading, wait] = useState(false)
   const [page, more] = useState(20),
     [position, review] = useState<
       (Pick<Game, 'pgn' | 'color'> & { study?: boolean; eventId?: number }) | null
@@ -149,7 +121,6 @@ export default function ClubApp() {
       setRoute(location.hash.slice(1) || 'dashboard')
       warn('')
       show(null)
-      only(false)
       more(20)
       window.scrollTo(0, 0)
     }
@@ -161,7 +132,7 @@ export default function ClubApp() {
   }, [start])
   // Check one database revision while the page is visible. Keep active boards and form state mounted.
   useEffect(() => {
-    if (!data || busy || loading) return
+    if (!data || busy) return
     let stopped = false,
       checking = false
     async function refreshClub() {
@@ -203,7 +174,7 @@ export default function ClubApp() {
       window.removeEventListener('online', refreshClub)
       document.removeEventListener('visibilitychange', refreshClub)
     }
-  }, [data, busy, loading])
+  }, [data, busy])
   useEffect(() => {
     if (!modal) return
     dia.current?.showModal()
@@ -230,43 +201,6 @@ export default function ClubApp() {
     review(g)
     refresh((x) => x + 1)
     go('analysis')
-  }
-  useEffect(() => {
-    if (area !== 'profile' || !data || !player) return
-    let valid = true
-    wait(true)
-    hError('')
-    records(blankHistory)
-    api(undefined, '?player=' + id)
-      .then((r) => {
-        if (valid) records(r)
-      })
-      .catch((e) => {
-        if (valid) hError(e.message)
-      })
-      .finally(() => {
-        if (valid) wait(false)
-      })
-    return () => {
-      valid = false
-    }
-  }, [route, player?.id, player?.handle, player?.synced])
-  async function nextPage() {
-    wait(true)
-    hError('')
-    try {
-      if (!history.more && player?.older) {
-        const snapshot = await api({ action: 'older', owner: id })
-        const updated = snapshot.players.find((p: Player) => p.id === id)
-        if (player) player.older = !!updated?.older
-      }
-      const r = await api(undefined, '?player=' + id + '&offset=' + history.games.length)
-      records({ games: [...history.games, ...r.games], more: r.more })
-    } catch (e) {
-      hError((e as Error).message)
-    } finally {
-      wait(false)
-    }
   }
   async function save(body: RequestData, message: string, redirect?: string) {
     if (busy) return
@@ -450,8 +384,6 @@ export default function ClubApp() {
   const modalTask = modal === 'edit' ? target : null
   const asAdmin = !!self.admin
   const adminPage = club.owner && (area === 'inbox' || route === 'admin/email')
-  const historyList = history.games
-  const canLoad = history.more || player?.older
   const alertCount = active.filter((t) => t.start > seen).length
   const ranks = standings(club.players)
   const rank = ranks.find((r) => r.p.id === id)
@@ -574,7 +506,7 @@ export default function ClubApp() {
                 analyze={analyze}
                 profile={profile}
                 action={
-                  <button className="link" onClick={() => profile(me)}>
+                  <button className="link" onClick={() => go('profile/' + me + '/chesscom')}>
                     View all
                   </button>
                 }
@@ -628,7 +560,11 @@ export default function ClubApp() {
           <Suspense
             fallback={<div className="loadingLine" role="status" aria-label="Loading analysis" />}
           >
-            <Analysis key={version} game={position} onHistory={() => profile(me)} />
+            <Analysis
+              key={version}
+              game={position}
+              onHistory={() => go('profile/' + me + '/chesscom')}
+            />
           </Suspense>
         ) : area === 'profile' && player ? (
           <>
@@ -654,29 +590,35 @@ export default function ClubApp() {
                   </div>
                 </div>
               </div>
-              {isMe ? (
+              {(isMe || asAdmin) && (
                 <div className="actions">
                   <button className="primary" onClick={() => open('profile')}>
                     <Pencil />
                     Edit profile
                   </button>
-                  {connectAction}
-                  {player.handle && (
-                    <button className="outline" onClick={() => open('settings')}>
-                      Account
-                    </button>
+                  {isMe ? (
+                    <>
+                      {connectAction}
+                      {player.handle && (
+                        <button className="outline" onClick={() => open('settings')}>
+                          Account
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    player.handle && (
+                      <button
+                        disabled={busy}
+                        className="outline"
+                        onClick={() => save({ action: 'sync', owner: id }, 'Games synced.')}
+                      >
+                        <RefreshCw />
+                        Sync player
+                      </button>
+                    )
                   )}
                 </div>
-              ) : asAdmin && player.handle ? (
-                <button
-                  disabled={busy}
-                  className="outline"
-                  onClick={() => save({ action: 'sync', owner: id }, 'Games synced.')}
-                >
-                  <RefreshCw />
-                  Sync player
-                </button>
-              ) : null}
+              )}
             </div>
             <ProfileDetails player={player} />
             {player.handle && (
@@ -691,34 +633,15 @@ export default function ClubApp() {
                 {player.synced && <small>Synced {dateTime(player.synced)}</small>}
               </div>
             )}
-            <GameList
-              title="Game history"
-              games={historyList.filter((g) => !onlyClub || g.club)}
-              players={club.players}
+            <Performance
+              key={route}
+              club={club}
+              player={player}
               profile={profile}
               analyze={analyze}
-              action={
-                <label className="check">
-                  <input type="checkbox" checked={onlyClub} onChange={(e) => only(e.target.checked)} />
-                  Club games only
-                </label>
-              }
-              footer={
-                <>
-                  {loading && (
-                    <p className="empty" role="status">
-                      Loading games…
-                    </p>
-                  )}
-                  {historyError && <p className="error">{historyError}</p>}
-                  {canLoad && !loading && (
-                    <button className="more link" onClick={nextPage}>
-                      Load older games
-                      <ChevronDown />
-                    </button>
-                  )}
-                </>
-              }
+              online={route.endsWith('/chesscom')}
+              busy={busy}
+              importOlder={() => save({ action: 'older', owner: id }, 'Older games imported.')}
             />
           </>
         ) : (
@@ -757,12 +680,14 @@ export default function ClubApp() {
             <button className="close" aria-label="Close" onClick={() => open(null)}>
               <X />
             </button>
-            {modal === 'profile' ? (
+            {modal === 'profile' && player && (isMe || asAdmin) ? (
               <ProfileEditor
-                player={self}
+                key={player.id}
+                player={player}
+                editingOther={!isMe}
                 busy={busy}
                 cancel={() => open(null)}
-                save={(body) => save(body, 'Profile saved.')}
+                save={(body) => save(body, isMe ? 'Profile saved.' : 'Member profile saved.')}
               />
             ) : modal === 'connect' ? (
               <form onSubmit={submit}>
