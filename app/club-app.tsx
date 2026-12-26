@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import {
   playerName,
+  display,
   label,
   modes,
   standings,
@@ -29,6 +30,7 @@ import {
   type Game,
   type Task,
 } from '../lib/club'
+import type { ReviewSession } from './game-review'
 import { request } from './api'
 import { Performance } from './performance'
 import { getAuth, signOut } from 'firebase/auth'
@@ -53,6 +55,7 @@ import AdminEmail from './admin-email'
 import { ProfileEditor, ProfileDetails, GradeField } from './profile'
 import { FeedbackPage, FeedbackInbox } from './feedback'
 const Tournaments = lazy(() => import('./tournaments'))
+const GameReview = lazy(() => import('./game-review'))
 const Analysis = lazy(() => import('./analysis'))
 const Practice = lazy(() => import('./practice'))
 const Openings = lazy(() => import('./openings'))
@@ -82,9 +85,10 @@ export default function ClubApp() {
     [busy, work] = useState(false),
     [status, notify] = useState('')
   const [format, setFormat] = useState<Filter>('all')
+  const reviewSession = useRef<ReviewSession | null>(null)
   const [page, more] = useState(20),
     [position, review] = useState<
-      (Pick<Game, 'pgn' | 'color'> & { study?: boolean; eventId?: number }) | null
+      (Pick<Game, 'pgn' | 'color'> & { study?: boolean; eventId?: number; reviewPly?: number }) | null
     >(null),
     [version, refresh] = useState(0)
   const [seen, mark] = useState(0)
@@ -94,7 +98,9 @@ export default function ClubApp() {
   const self = club?.players.find((p) => p.id === club.self),
     player = club?.players.find((p) => p.id === id)
   const target = club?.tasks.find((t) => t.id === id)
-  const active = (club?.tasks || []).filter((t) => t.due > Date.now()).sort((a, b) => a.due - b.due)
+  const active = (club?.tasks || [])
+    .filter((t) => t.due > Date.now() && (t.assignee == null || t.assignee === club!.self))
+    .sort((a, b) => a.due - b.due)
   const current = active.find((t) => (t.counts[club!.self] || 0) < t.target) || active[0]
   const start = useCallback(async () => {
     try {
@@ -259,6 +265,7 @@ export default function ClubApp() {
           action: modal,
           id: target?.id,
           title: form.get('title'),
+          assignee: form.get('assignee') === 'all' ? null : Number(form.get('assignee')),
           notes: form.get('notes'),
           target: Number(form.get('target')),
           mode: form.get('mode'),
@@ -426,11 +433,25 @@ export default function ClubApp() {
             <button
               className="link subdued"
               onClick={() =>
-                go(area === 'assignment' ? 'assignments' : adminPage ? 'admin' : 'dashboard')
+                go(
+                  area === 'analysis' && position?.reviewPly !== undefined
+                    ? 'review'
+                    : area === 'assignment'
+                      ? 'assignments'
+                      : adminPage
+                        ? 'admin'
+                        : 'dashboard',
+                )
               }
             >
               <ChevronLeft />
-              {area === 'assignment' ? 'Assignments' : adminPage ? 'Club administration' : 'Dashboard'}
+              {area === 'analysis' && position?.reviewPly !== undefined
+                ? 'Game review'
+                : area === 'assignment'
+                  ? 'Assignments'
+                  : adminPage
+                    ? 'Club administration'
+                    : 'Dashboard'}
             </button>
           </div>
         )}
@@ -556,6 +577,21 @@ export default function ClubApp() {
             sync={sync}
             busy={busy}
           />
+        ) : area === 'review' ? (
+          <Suspense
+            fallback={<div className="loadingLine" role="status" aria-label="Loading game review" />}
+          >
+            <GameReview
+              club={club}
+              player={self}
+              session={reviewSession}
+              analyze={analyze}
+              busy={busy}
+              connect={connect}
+              sync={sync}
+              older={() => save({ action: 'older' }, 'Older games imported.')}
+            />
+          </Suspense>
         ) : area === 'analysis' ? (
           <Suspense
             fallback={<div className="loadingLine" role="status" aria-label="Loading analysis" />}
@@ -817,9 +853,7 @@ export default function ClubApp() {
             ) : modal === 'delete' ? (
               <>
                 <h2 id="dialog-heading">Delete assignment?</h2>
-                <p>
-                  “{target?.title}” will be removed for all members. Games will stay in their profiles.
-                </p>
+                <p>Deleting “{target?.title}” keeps all games in player profiles.</p>
                 <div className="formActions">
                   <button className="outline" onClick={() => open(null)}>
                     Cancel
@@ -836,7 +870,31 @@ export default function ClubApp() {
             ) : (
               <form onSubmit={submit}>
                 <h2 id="dialog-heading">{modalTask ? 'Edit assignment' : 'New assignment'}</h2>
-                <p>Assign games to every club member. Games against any opponent count.</p>
+                <p>
+                  Games against any opponent count. Only the assigned players and admins see this task.
+                </p>
+                <label>
+                  Assign to
+                  <span className="with-select">
+                    <select name="assignee" required defaultValue={modalTask?.assignee ?? 'all'}>
+                      <option value="all">All members</option>
+                      {modalTask?.assignee && !club.players.some((p) => p.id === modalTask.assignee) && (
+                        <option disabled value={modalTask.assignee}>
+                          Inactive member #{modalTask.assignee}
+                        </option>
+                      )}
+                      {[...club.players]
+                        .sort((a, b) => display(a).localeCompare(display(b)))
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {display(p)}
+                            {p.handle && p.nickname ? ' · @' + p.handle : ''} · #{p.id}
+                          </option>
+                        ))}
+                    </select>
+                    <ChevronDown />
+                  </span>
+                </label>
                 <label>
                   Title
                   <input

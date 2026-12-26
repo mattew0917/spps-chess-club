@@ -23,7 +23,8 @@ SPPS Chess Club uses Firebase Authentication for email accounts, Cloudflare Work
 | Grant or remove admin access | — | — | Owner only |
 | Link a Chess.com username and sync games | — | Yes | Yes |
 | See grades, full game histories and assignments | — | Yes | Yes |
-| Publish assignments, review progress and import assignments | — | — | Yes |
+| Review your games with Stockfish and request optional OpenAI coaching | — | Yes | Yes |
+| Publish assignments for everyone or one member, review progress and import assignments | — | — | Yes |
 | Manage invite codes and pause or restore memberships | — | — | Yes |
 
 Everyone creates an account and verifies their email. Guests can enter an invitation code at any time to become members. Visitors who have not signed in see the account screen only. The server checks roles on every club request. The configured Firebase user ID identifies the permanent owner. The owner can grant additional admin roles in the club roster. Signing up first grants no extra privileges.
@@ -133,6 +134,20 @@ The leaderboard uses the results saved by admins in completed club tournaments. 
 - Corrections and deletions recalculate the affected ratings from the saved results. Reopening a finished tournament temporarily excludes every match in it. Its results count again when all results are recorded.
 - Ratings follow the club account. Connecting, changing or disconnecting a Chess.com handle does not change club Elo.
 
+### Assignments
+
+In **Club → Assignments → New assignment**, use **Assign to** to select all members or one active player. The number after a name is the member ID. Admins can change the recipient in **Edit assignment**. Individual assignments are visible to that player and the admins. Only the recipient’s synced games count. Reassignment keeps the original start date and recalculates progress for the new player. The dashboard and notifications show deadlines for the signed-in player. Admins see everyone’s tasks in Assignments.
+
+### Game review
+
+Choose **Learn → Game review**. Review 1–50 recent games or choose **Pick games** to select specific games. You can filter by Rapid, Blitz, Bullet or Daily. Chess.com games come from your synced history. To review earlier games, import an older month. The club source lists rated member games in finished tournaments with an uploaded PGN.
+
+Stockfish 18 runs on the player's device. A quick search evaluates each position in the recorded main line, up to depth 10 or 8,500 nodes per position. The report looks for a change in the evaluation, reads recorded endings such as timeouts, and highlights a move by each side. **Try** previews an alternative. **Analyze from here** opens the full board just before the move. Use **Game review** to return to the last report in the same tab. Reloading or signing out clears it. Short searches can miss deeper tactics.
+
+**Optional OpenAI coaching** uses one request per batch when a member clicks **Get coaching**. In the Worker’s **Settings → Variables and Secrets**, add `OPENAI_API_KEY` as a **Secret** and deploy. Use a fresh key with Responses API access. Keep it out of GitHub and browser code. Delete the secret to disable this option. Local reviews remain available.
+
+The Worker checks game ownership, then sends chess positions, selected moves, engine variations and scores, game format, side, outcome and ending type to OpenAI. Names, IDs, grades, contact information and original PGNs are excluded. The Worker uses the Responses API with `gpt-5.4-mini` and `store: false`. API usage is billed to the configured OpenAI project. The limit is three requests per member per day, resetting at midnight in Seoul, with a 15-second interval. Each attempt sent counts, including provider errors. D1 stores the counter and time of the last request. The coaching text stays in the active session. Check any suggested lines on the analysis board.
+
 ### Profiles and openings
 
 Members and the admin choose a grade from 9 to 12. Anyone who previously selected a lower grade will be asked to choose again. Only members and the admin see the grade, for example **John (G10)**. The rating beside a name uses Rapid, then Blitz, Bullet or Daily when no format is selected. A specific format shows its own rating or **Unrated**.
@@ -199,7 +214,7 @@ npm run dev
 
 At build time, `scripts/maia.mjs` downloads the [pinned Maia 3 5M ONNX export](https://huggingface.co/bqrio/maia3-onnx/tree/923df9a2e9396b54a09b168bb858ebbd5e5b76bc), verifies its SHA-256 and copies the runtime files into `public/engine/maia3/`. The first build requires access to Hugging Face. Maia runs on the player’s device in a Web Worker using ONNX Runtime Web. The browser downloads about 33 MB from the club site on first use. No Maia account or API key is needed. `npm run test:maia` checks the actual model’s rating-dependent predictions.
 
-The tests use SQLite, simulated Chess.com responses, local token signing keys and a real Stockfish WebAssembly search. They also simulate pointer movement and cancellation on the board. The production login flow requires an actual Firebase project and deployed Worker.
+The tests use SQLite, local D1, simulated Chess.com and OpenAI responses, local token signing keys and a real Stockfish WebAssembly search. They also simulate pointer movement and cancellation on the board. The production login flow requires an actual Firebase project and deployed Worker.
 
 ## Official setup references
 

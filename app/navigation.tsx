@@ -47,6 +47,7 @@ export function ClubHeader({
     },
     { name: 'About Us', links: [['about', 'Our club']] },
   ]
+  if (!guest) sections[2].links.splice(1, 0, ['review', 'Game review'])
   if (!guest) sections[3].links.push(['feedback', 'Feedback'])
   if (admin) {
     sections[0].links.push(['admin', 'Administration'])

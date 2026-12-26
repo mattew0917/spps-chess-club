@@ -4,6 +4,7 @@ import type { MailConfig } from './feedback.ts'
 import { initialize } from './schema.ts'
 
 interface Env extends MailConfig {
+  OPENAI_API_KEY?: string
   DB: D1Database
   FIREBASE_PROJECT_ID?: string
   FIREBASE_WEB_API_KEY?: string

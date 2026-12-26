@@ -445,7 +445,7 @@ export function Feature({
             </h2>
             <p>
               {p.admin
-                ? 'Give every member a game target and a due date.'
+                ? 'Set a game target for one member or the whole club.'
                 : !p.handle
                   ? 'Connect your Chess.com username to track your games.'
                   : 'No assignments are due. Review a game while you wait.'}
@@ -500,6 +500,12 @@ export function AnalysisTile({ open }: { open: () => void }) {
     </button>
   )
 }
+function audience(club: Club, task: Task) {
+  if (task.assignee == null) return 'All members'
+  if (task.assignee === club.self) return 'Only you'
+  const player = club.players.find((p) => p.id === task.assignee)
+  return player ? display(player) : 'Inactive member #' + task.assignee
+}
 export function TaskList({ club, open }: { club: Club; open: (t: Task) => void }) {
   const [past, toggle] = useState(false)
   const tasks = club.tasks
@@ -519,11 +525,15 @@ export function TaskList({ club, open }: { club: Club; open: (t: Task) => void }
           <div>
             <strong>{t.title}</strong>
             <span>
+              <Users />
+              {audience(club, t)}
+            </span>
+            <span>
               <CalendarClock />
               {past ? 'Ended' : 'Due'} {dateTime(t.due)} · {label(t.mode)}
             </span>
           </div>
-          <Progress count={t.counts[club.self] || 0} target={t.target} />
+          <Progress count={t.counts[t.assignee ?? club.self] || 0} target={t.target} />
           <ChevronRight />
         </button>
       ))}
@@ -557,7 +567,8 @@ export function TaskDetails({
   busy: boolean
 }) {
   const p = club.players.find((p) => p.id === club.self)!
-  const count = task.counts[p.id] || 0
+  const mine = task.assignee == null || task.assignee === p.id
+  const count = task.counts[task.assignee ?? p.id] || 0
   return (
     <>
       <div className="pageHeading">
@@ -577,7 +588,7 @@ export function TaskDetails({
         <div className="panel taskInfo">
           <h2>
             <ClipboardCheck className="blue" />
-            Your progress
+            {mine ? 'Your progress' : 'Assigned player’s progress'}
           </h2>
           <Progress target={task.target} count={count} />
           <p>
@@ -585,49 +596,58 @@ export function TaskDetails({
             {task.target === 1 ? 'game' : 'games'}
           </p>
           <p>
-            <b>Assigned</b> · {dateTime(task.start)}
+            <b>Assigned to</b> · {audience(club, task)}
+            <br />
+            <b>Start</b> · {dateTime(task.start)}
             <br />
             <b>Due</b> · {dateTime(task.due)}
           </p>
           {task.notes && <p className="notes">{task.notes}</p>}
           <p>
-            Games against any opponent count from the time you connect, within the assignment dates. Only
-            club tournament results affect Elo.
+            Synced Chess.com games against any opponent count during the assignment period, starting when
+            the player connects. Only club tournament results affect Elo.
           </p>
-          <div className="actions">
-            {task.due > Date.now() && (
-              <a
-                className="primary"
-                href="https://www.chess.com/play/online"
-                target="_blank"
-                rel="noreferrer"
+          {mine && (
+            <div className="actions">
+              {task.due > Date.now() && (
+                <a
+                  className="primary"
+                  href="https://www.chess.com/play/online"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Play on Chess.com
+                  <ExternalLink />
+                </a>
+              )}
+              <button
+                className="outline"
+                disabled={busy}
+                onClick={!p.handle || club.sample ? connect : sync}
               >
-                Play on Chess.com
-                <ExternalLink />
-              </a>
-            )}
-            <button
-              className="outline"
-              disabled={busy}
-              onClick={!p.handle || club.sample ? connect : sync}
-            >
-              {!p.handle || club.sample ? 'Connect Chess.com' : 'Sync games'}
-            </button>
-          </div>
+                {!p.handle || club.sample ? 'Connect Chess.com' : 'Sync games'}
+              </button>
+            </div>
+          )}
         </div>
         {p.admin && (
           <section className="panel classList">
             <h2>Member progress</h2>
-            {club.players.map((member) => (
-              <button className="row" key={member.id} onClick={() => open(member.id)}>
-                <Avatar player={member} />
-                <PlayerLabel player={member} format={task.mode} />
-                <span className="push">
-                  {task.counts[member.id] || 0} / {task.target}
-                </span>
-                {(task.counts[member.id] || 0) >= task.target && <Check className="green" />}
-              </button>
-            ))}
+            {task.assignee && !club.players.some((m) => m.id === task.assignee) && (
+              <p className="empty">This member’s access is paused.</p>
+            )}
+            {club.players
+              .filter((m) => task.assignee == null || m.id === task.assignee)
+              .map((member) => (
+                <button className="row" key={member.id} onClick={() => open(member.id)}>
+                  <Avatar player={member} />
+                  <PlayerLabel player={member} format={task.mode} />
+                  <span className="push">
+                    {task.counts[member.id] || 0} / {task.target}
+                  </span>
+                  {(task.counts[member.id] || 0) >= task.target && <Check className="green" />}
+                </button>
+              ))}
           </section>
         )}
       </div>

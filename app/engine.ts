@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Chess } from 'chess.js'
 import { finalReport, type Report, type Tree } from '../lib/review'
 
-function decode(fen: string, msg: string): Report | null {
+export function decode(fen: string, msg: string): Report | null {
   const parts = msg.match(/depth (\d+).*score (cp|mate) (-?\d+).* pv (.+)$/)
   if (!parts) return null
   const pos = new Chess(fen)

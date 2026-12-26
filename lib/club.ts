@@ -2,6 +2,7 @@ export const schoolGrades: readonly number[] = [9, 10, 11, 12]
 export const modes = ['rapid', 'blitz', 'bullet', 'daily'] as const
 export type Mode = (typeof modes)[number]
 export type Filter = Mode | 'all'
+export const reviewLimit = 50
 export const initialElo = 1000
 export const eloK = 32
 export type ClubRating = { elo: number; games: number; change: number }
@@ -55,6 +56,7 @@ export type MatchPage = {
 }
 export type Task = {
   id: number
+  assignee?: number | null
   title: string
   notes: string
   mode: Filter

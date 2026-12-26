@@ -88,7 +88,7 @@ export default function Analysis({
   game,
   onHistory,
 }: {
-  game: (Pick<Game, 'pgn' | 'color'> & { study?: boolean; eventId?: number }) | null
+  game: (Pick<Game, 'pgn' | 'color'> & { study?: boolean; eventId?: number; reviewPly?: number }) | null
   onHistory?: () => void
 }) {
   const initial = useMemo(() => {
@@ -105,11 +105,13 @@ export default function Analysis({
   const rows = useMemo(() => sheet(tree), [tree])
   const branch = path.some((id) => id && tree[tree[id].parent].children[0] !== id)
   const [n, setN] = useState(
-    game?.eventId
-      ? 0
-      : game?.study
-        ? initial?.moves.length || 0
-        : Math.min(initial?.moves.length || 0, 14),
+    game?.reviewPly !== undefined
+      ? Math.min(game.reviewPly, initial?.moves.length || 0)
+      : game?.eventId
+        ? 0
+        : game?.study
+          ? initial?.moves.length || 0
+          : Math.min(initial?.moves.length || 0, 14),
   )
   const [flip, rotate] = useState(game?.color === 'black')
   const [error, warn] = useState(

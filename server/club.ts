@@ -9,6 +9,7 @@ import {
   type Game,
   type Task,
 } from '../lib/club.ts'
+import { reviewPage, coach, type CoachingConfig } from './coaching.ts'
 import { history, profileJpeg, profileHistory } from './profiles.ts'
 import { ratingSQL, tournamentRatings } from './elo.ts'
 import { tournamentApi, readNotation } from './tournaments.ts'
@@ -46,7 +47,9 @@ async function revision(db: D1Database) {
 }
 const progressSQL = `SELECT a.id,g.owner,COUNT(*) AS n FROM assignments a JOIN games g ON
  g.ended BETWEEN a.start AND a.due AND (a.mode='all' OR a.mode=g.mode)
- JOIN players p ON p.id=g.owner AND g.handle=p.handle AND g.ended >= p.joined AND p.membership='active' GROUP BY a.id,g.owner`
+ JOIN players p ON p.id=g.owner AND g.handle=p.handle AND g.ended >= p.joined AND p.membership='active'
+ LEFT JOIN assignment_recipients r ON r.assignment=a.id
+ WHERE r.assignee IS NULL OR r.assignee=g.owner GROUP BY a.id,g.owner`
 function remaining(p: Stored) {
   const imported: string[] = JSON.parse(p.imported)
   return (JSON.parse(p.months) as string[]).filter((m) => !imported.includes(m))
@@ -73,7 +76,12 @@ async function snapshot(db: D1Database, self: number, isAdmin: boolean, owner = 
         " AS delegated FROM players LEFT JOIN profiles ON profiles.player=players.id LEFT JOIN grades ON grades.player=players.id WHERE membership='active'",
     ),
     db.prepare(ratingSQL),
-    db.prepare('SELECT * FROM assignments ORDER BY due DESC'),
+    db
+      .prepare(
+        `SELECT a.*,r.assignee FROM assignments a LEFT JOIN assignment_recipients r ON r.assignment=a.id
+      WHERE r.assignee IS NULL OR r.assignee=? OR ?=1 ORDER BY a.due DESC`,
+      )
+      .bind(self, isAdmin ? 1 : 0),
     db.prepare(progressSQL),
     db.prepare(aboutSQL),
   ])
@@ -255,7 +263,7 @@ export async function clubApi(
   db: D1Database,
   identity: string,
   adminUid: string,
-  mail: MailConfig = {},
+  mail: MailConfig & CoachingConfig = {},
 ) {
   try {
     const post = request.method === 'POST'
@@ -321,6 +329,7 @@ export async function clubApi(
         if (
           post ||
           url.searchParams.has('inbox') ||
+          url.searchParams.has('review') ||
           url.searchParams.has('player') ||
           url.searchParams.has('tournaments')
         )
@@ -336,6 +345,14 @@ export async function clubApi(
           sample: false,
         })
       }
+    }
+    if ((!post && url.searchParams.has('review')) || (post && b.action === 'coach')) {
+      if (!current || guest) return reply({ error: 'Game review is for club members.' }, 403)
+      return reply(
+        post
+          ? await coach(db, current.id, mail, b)
+          : await reviewPage(db, current.id, url.searchParams, mail),
+      )
     }
     if (!post && url.searchParams.has('photo')) {
       if (guest) return reply({ error: 'Only club members can see profile photos.' }, 403)
@@ -555,6 +572,7 @@ export async function clubApi(
           const statements = b.assignments.map((record: Task) => {
             ensure(
               record &&
+                record.assignee == null &&
                 typeof record.title === 'string' &&
                 record.title.trim() &&
                 record.title.length <= 70 &&
@@ -617,7 +635,24 @@ export async function clubApi(
         } else if (b.action === 'create' || b.action === 'edit') {
           const title = String(b.title || '').trim(),
             notes = String(b.notes || '').trim()
-          const { target, due, mode } = b
+          const { target, due, mode, assignee } = b
+          if (b.action === 'edit') {
+            ensure(
+              Number.isSafeInteger(b.id) &&
+                (await db.prepare('SELECT id FROM assignments WHERE id=?').bind(b.id).first()),
+              'That assignment is no longer available.',
+            )
+          }
+          if (assignee != null) {
+            ensure(
+              Number.isSafeInteger(assignee) &&
+                (await db
+                  .prepare("SELECT id FROM players WHERE id=? AND membership='active'")
+                  .bind(assignee)
+                  .first()),
+              'Select an active member.',
+            )
+          }
           const now = Date.now()
           ensure(
             title && title.length <= 70 && notes.length <= 700,
@@ -642,7 +677,29 @@ export async function clubApi(
               : db
                   .prepare('UPDATE assignments SET title=?,notes=?,mode=?,target=?,due=? WHERE id=?')
                   .bind(title, notes, mode, target, due, b.id)
-          await stmt.run()
+          // Commit the assignment and its audience together. Legacy edits that
+          // omit the audience must never publish a private task club-wide.
+          const batch = [stmt]
+          if (b.action === 'create' && assignee != null) {
+            batch.push(
+              db
+                .prepare(
+                  'INSERT INTO assignment_recipients(assignment,assignee) VALUES(last_insert_rowid(),?)',
+                )
+                .bind(assignee),
+            )
+          } else if (b.action === 'edit' && assignee !== undefined) {
+            batch.push(
+              assignee === null
+                ? db.prepare('DELETE FROM assignment_recipients WHERE assignment=?').bind(b.id)
+                : db
+                    .prepare(
+                      'INSERT INTO assignment_recipients(assignment,assignee) VALUES(?,?) ON CONFLICT(assignment) DO UPDATE SET assignee=excluded.assignee',
+                    )
+                    .bind(b.id, assignee),
+            )
+          }
+          await db.batch(batch)
         } else throw new ClubError('Unknown action.')
       }
     }

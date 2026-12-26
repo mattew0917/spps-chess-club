@@ -66,6 +66,18 @@ CREATE TABLE IF NOT EXISTS assignments (
   due INTEGER NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE IF NOT EXISTS assignment_recipients (
+  assignment INTEGER PRIMARY KEY REFERENCES assignments(id) ON DELETE CASCADE,
+  assignee INTEGER NOT NULL REFERENCES players(id) ON DELETE RESTRICT
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS coaching_usage (
+ player INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+ day TEXT NOT NULL,
+ used INTEGER NOT NULL,
+ last INTEGER NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS games (
   owner INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   handle TEXT NOT NULL COLLATE NOCASE,

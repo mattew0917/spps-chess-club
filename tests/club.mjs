@@ -941,6 +941,44 @@ now += 31 * 86400000
 await call({ action: 'join', code: expired, grade: 10 }, 400)
 now -= 31 * 86400000
 identity = 'admin'
+{
+  const single = {
+    ...assignments,
+    assignee: member.self,
+    title: 'Private training',
+    notes: 'Practice the opposition.',
+  }
+  for (const assignee of [0, -1, '2', {}, 90091]) await call({ ...single, assignee }, 400)
+  const first = (await call(single)).tasks.find((t) => t.assignee === member.self)
+  assert.ok(first)
+  const change = { ...single, action: 'edit', id: first.id }
+  query('UPDATE assignments SET start=? WHERE id=?')
+    .bind(assignments.due - 86400000, first.id)
+    .run()
+  identity = 'member'
+  const mine = await call()
+  assert.deepEqual(mine.tasks.find((t) => t.id === first.id).counts, { [member.self]: 2 })
+  await call({ ...change, assignee: null }, 403)
+  identity = 'admin'
+  const reassigned = await call({ ...change, assignee: owner.self })
+  assert.deepEqual(reassigned.tasks.find((t) => t.id === first.id).counts, { [owner.self]: 4 })
+  await call({ ...change, assignee: undefined })
+  identity = 'member'
+  const hidden = await call(null, 200, '?since=' + mine.revision)
+  assert.equal(hidden.tasks.length, 1)
+  assert.ok(!JSON.stringify(hidden).includes(single.title))
+  identity = 'admin'
+  await call({ ...change, assignee: null })
+  identity = 'member'
+  assert.equal((await call()).tasks.length, 2)
+  identity = 'admin'
+  await call(change)
+  await call({ action: 'delete', id: first.id })
+  assert.equal(query('SELECT COUNT(*) n FROM assignment_recipients').first().n, 0)
+  console.log(
+    'PASS individual assignments, private visibility, targeted progress, legacy edits, reassignment and removal',
+  )
+}
 await call({ ...assignments, action: 'edit', target: 10, id: 1 })
 assert.equal((await call()).tasks[0].target, 10)
 assert.equal((await call({ action: 'delete', id: 1 })).tasks.length, 0)
